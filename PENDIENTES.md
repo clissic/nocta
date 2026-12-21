@@ -28,7 +28,7 @@ Lista viva de lo que **aún falta implementar**. Tachá el ítem al cerrarlo (`[
 - [ ] Preferencia de reduced-motion.
 - [ ] OverflowFade nativo en listas largas.
 - [ ] Panel de admin en el teléfono. Sigue solo en la web.
-- [ ] OAuth Apple y Microsoft. Siguen en stub.
+- [ ] OAuth Apple. Sigue en stub (Microsoft ya está activo con env).
 - [ ] Pasada de humo iOS repetible. El Dev Client de Android ya existe para los avisos.
 
 ## Hecho

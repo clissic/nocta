@@ -143,10 +143,6 @@ export function LoginPage() {
       onSocialSoon("Sign in with Apple");
       return;
     }
-    if (provider === "microsoft") {
-      onSocialSoon("Iniciar sesión con Microsoft");
-      return;
-    }
     setError("");
     setBusy(true);
     try {
@@ -252,11 +248,10 @@ export function LoginPage() {
           </button>
           <button
             type="button"
-            className="btn btn-outline-light auth-social-btn is-soon"
-            aria-label="Continuar con Microsoft (próximamente)"
-            aria-disabled="true"
-            title="Próximamente"
-            onClick={() => onSocialSoon("Iniciar sesión con Microsoft")}
+            className="btn btn-outline-light auth-social-btn"
+            aria-label="Continuar con Microsoft"
+            disabled={busy}
+            onClick={() => void onSocial("microsoft")}
           >
             <i className="bi bi-microsoft fs-5" aria-hidden="true"></i>
           </button>

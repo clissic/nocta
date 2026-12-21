@@ -34,14 +34,24 @@ function widgetHtml(siteKey: string) {
           setTimeout(mount, 40);
           return;
         }
+        var solved = false;
         window.turnstile.render("#widget", {
           sitekey: "${siteKey}",
           theme: "dark",
           size: "normal",
           appearance: "always",
-          callback: function (token) { post({ token: token }); },
-          "expired-callback": function () { post({ failed: true }); },
-          "error-callback": function () { post({ failed: true }); }
+          retry: "never",
+          callback: function (token) {
+            solved = true;
+            post({ token: token });
+          },
+          "expired-callback": function () {
+            if (!solved) post({ failed: true });
+          },
+          "error-callback": function () {
+            post({ failed: true });
+            return true;
+          }
         });
       }
       mount();

@@ -66,10 +66,10 @@ export function LoginScreen({ navigation }: Props) {
     await finishLogin(nextEmail, nextPassword, "");
   }
 
-  async function onGoogle() {
+  async function onSocial(provider: "google" | "microsoft") {
     setBusy(true);
     try {
-      const result = await startOAuth("google");
+      const result = await startOAuth(provider);
       if (result.type === "cancel") return;
       if (result.type === "error") {
         toast.error(result.message);
@@ -78,7 +78,11 @@ export function LoginScreen({ navigation }: Props) {
       await applyToken(result.token);
     } catch (err) {
       toast.error(
-        err instanceof ApiError ? err.message : "No se pudo iniciar con Google"
+        err instanceof ApiError
+          ? err.message
+          : provider === "google"
+            ? "No se pudo iniciar con Google"
+            : "No se pudo iniciar con Microsoft"
       );
     } finally {
       setBusy(false);
@@ -128,7 +132,7 @@ export function LoginScreen({ navigation }: Props) {
             icon="logo-google"
             label="Continuar con Google"
             disabled={busy}
-            onPress={() => void onGoogle()}
+            onPress={() => void onSocial("google")}
           />
           <SocialBtn
             kind="ion"
@@ -145,10 +149,7 @@ export function LoginScreen({ navigation }: Props) {
             icon="microsoft"
             label="Continuar con Microsoft"
             disabled={busy}
-            soon
-            onPress={() =>
-              toast.info("Microsoft se implementará próximamente")
-            }
+            onPress={() => void onSocial("microsoft")}
           />
         </View>
 
