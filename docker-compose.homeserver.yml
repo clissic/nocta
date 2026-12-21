@@ -1,0 +1,78 @@
+services:
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    mem_limit: 512m
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ${MINIO_DATA_DIR:-/srv/data/nocta/minio}:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - nocta-net
+
+  nocta-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    restart: unless-stopped
+    mem_limit: 768m
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      STORAGE_DRIVER: railway
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_URL_STYLE: path
+      STORAGE_PUBLIC_BASE_URL: ""
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - nocta-net
+
+  nocta-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        VITE_API_URL: ${VITE_API_URL}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY}
+        VITE_CARTO_BASEMAPS_API_KEY: ${VITE_CARTO_BASEMAPS_API_KEY}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_SENTRY_ENVIRONMENT: ${VITE_SENTRY_ENVIRONMENT:-production}
+        VITE_SENTRY_TRACES_SAMPLE_RATE: ${VITE_SENTRY_TRACES_SAMPLE_RATE:-0.1}
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+    networks:
+      - nocta-net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    mem_limit: 128m
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      nocta-api:
+        condition: service_healthy
+      nocta-web:
+        condition: service_healthy
+    networks:
+      - nocta-net
+
+networks:
+  nocta-net:
+    driver: bridge

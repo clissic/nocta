@@ -36,7 +36,6 @@ import {
   requireImageUploadRateLimit,
   requireSensitiveImageRateLimit,
 } from "../middleware/requireImageRateLimit.js";
-import { optionalAuth } from "../middleware/optionalAuth.js";
 import {
   requireProfileComplete,
   requireVerified,
@@ -368,7 +367,7 @@ async function resolveOwnerId(ownerId: string) {
   return owner;
 }
 
-router.get("/", optionalAuth, async (req: AuthedRequest, res) => {
+router.get("/", requireAuth, async (req: AuthedRequest, res) => {
   const parsed = listQuerySchema.safeParse(req.query);
   if (!parsed.success) {
     return res.status(400).json({ error: "Parámetros inválidos" });
@@ -994,7 +993,7 @@ router.get("/geocode/search", requireAuth, async (req: AuthedRequest, res) => {
   });
 });
 
-router.get("/:id", optionalAuth, async (req: AuthedRequest, res) => {
+router.get("/:id", requireAuth, async (req: AuthedRequest, res) => {
   const id = paramId(req.params.id);
   if (!isObjectId(id)) {
     return res.status(400).json({ error: "Id inválido" });
@@ -1310,7 +1309,7 @@ router.delete("/:id/follow", requireAuth, async (req: AuthedRequest, res) => {
 
 router.get(
   "/:id/followers",
-  optionalAuth,
+  requireAuth,
   async (req: AuthedRequest, res) => {
     const id = paramId(req.params.id);
     if (!isObjectId(id)) {
@@ -1365,7 +1364,7 @@ router.get(
 
 router.get(
   "/:id/reviews",
-  optionalAuth,
+  requireAuth,
   async (req: AuthedRequest, res) => {
     const id = paramId(req.params.id);
     if (!isObjectId(id)) {
@@ -2077,7 +2076,7 @@ router.get("/:id/promotions", requireAuth, async (req: AuthedRequest, res) => {
   });
 });
 
-router.get("/:id/news", optionalAuth, async (req: AuthedRequest, res) => {
+router.get("/:id/news", requireAuth, async (req: AuthedRequest, res) => {
   const id = paramId(req.params.id);
   if (!isObjectId(id)) {
     return res.status(400).json({ error: "Id inválido" });

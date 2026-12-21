@@ -2,13 +2,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { ImageAsset } from "../models/ImageAsset.js";
 import { createImageService } from "./imageService.js";
-import { getStorage } from "../storage/index.js";
+import { getStorage, type ObjectStorage } from "../storage/index.js";
 import type { ImageType } from "./types.js";
 import { extractLegacyUploadPath, parseMediaImageId } from "./refs.js";
 import { config } from "../config.js";
 import { UPLOADS_DIR } from "../uploads/paths.js";
 
-/** memory:// no es cargable por browser/RN → proxy HTTP de la API. */
 function apiMediaProxyUrl(
   imageId: string,
   variant: DeliveryVariant,
@@ -21,6 +20,13 @@ function apiMediaProxyUrl(
 
 function isMemoryDeliveryUrl(url: string): boolean {
   return url.startsWith("memory://");
+}
+
+function shouldUseMediaProxy(storage: ObjectStorage): boolean {
+  if (storage.driver === "memory") {
+    return true;
+  }
+  return storage.getPublicUrl("public/probe") === null;
 }
 
 export type DeliveryVariant = "thumb" | "medium" | "large";
@@ -67,8 +73,7 @@ async function resolveManagedDelivery(
   const storage = getStorage();
   const images = createImageService(storage);
   try {
-    // Driver memory: no hay CDN ni URL firmada HTTP; servir vía /api/media.
-    if (storage.driver === "memory") {
+    if (shouldUseMediaProxy(storage)) {
       const exists = await storage.exists(file.key);
       if (!exists) return undefined;
       return apiMediaProxyUrl(imageId, variant, format);
@@ -102,16 +107,9 @@ async function resolveLegacyDelivery(
   if (legacyFileExists(legacyPath)) {
     return absolutizeLegacyUpload(legacyPath);
   }
-  // Ref rota (archivo ausente y sin ImageAsset): no devolver URL 404.
   return undefined;
 }
 
-/**
- * Resuelve una ref de producto a URL de entrega directa.
- * - Legacy `/uploads/...` (también absolutas) → Object Storage migrado, o API si existe en disco.
- * - Managed públicas → CDN o URL firmada (Browser → Object Storage).
- * - Private / rotas → undefined (no exponer).
- */
 export async function resolveDeliveryUrl(
   ref: string | null | undefined,
   opts: ExpandOpts = {}
@@ -137,7 +135,6 @@ export async function resolveDeliveryUrl(
   return resolveManagedDelivery(imageId, opts);
 }
 
-/** Batch 1:1 con `refs` (mismo length; huecos → ""). */
 export async function resolveDeliveryUrls(
   refs: Array<string | null | undefined>,
   opts: ExpandOpts = {}
@@ -189,7 +186,7 @@ export async function resolveDeliveryUrls(
   const storage = getStorage();
   const images = createImageService(storage);
   const signedCache = new Map<string, string>();
-  const memoryDriver = storage.driver === "memory";
+  const useProxy = shouldUseMediaProxy(storage);
 
   async function signKey(imageType: ImageType, key: string): Promise<string> {
     const cached = signedCache.get(key);
@@ -207,7 +204,7 @@ export async function resolveDeliveryUrls(
     const file = doc?.variants?.[variant]?.[format];
     if (!doc || !file?.key) return "";
     try {
-      if (memoryDriver) {
+      if (useProxy) {
         const exists = await storage.exists(file.key);
         if (!exists) return "";
         return apiMediaProxyUrl(doc.imageId, variant, format);
@@ -256,10 +253,6 @@ export async function resolveDeliveryUrls(
   return out;
 }
 
-/**
- * Mapea URLs de entrega (firmadas/CDN) otra vez a refs estables
- * `/api/media/{id}` o `/uploads/...` usando las refs previas del documento.
- */
 export async function canonicalizeIncomingPhotoRefs(
   incoming: string[],
   previousStableRefs: string[]
@@ -276,7 +269,7 @@ export async function canonicalizeIncomingPhotoRefs(
       const u = new URL(deliv);
       map.set(`${u.origin}${u.pathname}`, stable);
     } catch {
-      /* ignore */
+      continue;
     }
   }
 

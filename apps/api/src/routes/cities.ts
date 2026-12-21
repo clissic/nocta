@@ -1,8 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { isEnabledVenueCountry } from "@nocta/shared";
-import { optionalAuth } from "../middleware/optionalAuth.js";
-import type { AuthedRequest } from "../middleware/auth.js";
+import { requireAuth, type AuthedRequest } from "../middleware/auth.js";
 import { AppCity } from "../models/AppCity.js";
 import {
   resolveNearestAppCity,
@@ -16,7 +15,7 @@ const listSchema = z.object({
   active: z.enum(["true", "false", "all"]).optional().default("true"),
 });
 
-router.get("/", optionalAuth, async (req: AuthedRequest, res) => {
+router.get("/", requireAuth, async (req: AuthedRequest, res) => {
   const parsed = listSchema.safeParse(req.query);
   if (!parsed.success) {
     return res.status(400).json({ error: "Parámetros inválidos" });
@@ -46,7 +45,7 @@ const nearestSchema = z.object({
   lng: z.number().finite().min(-180).max(180),
 });
 
-router.post("/nearest", async (req, res) => {
+router.post("/nearest", requireAuth, async (req, res) => {
   const parsed = nearestSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Ubicación inválida" });

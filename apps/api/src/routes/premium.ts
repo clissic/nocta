@@ -51,7 +51,7 @@ function periodLabelFromMonths(months: number) {
   return `${months} meses`;
 }
 
-router.get("/plans", (_req, res) => {
+router.get("/plans", requireAuth, (_req, res) => {
   return res.json({
     currency: config.mercadoPago.currency,
     billing: "subscription",

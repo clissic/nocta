@@ -155,4 +155,58 @@ describe("resolveDelivery", () => {
     const back = await canonicalizeIncomingPhotoRefs([delivered], [stable]);
     assert.deepEqual(back, [stable]);
   });
+
+  it("pública managed en driver railway sin CDN → proxy /api/media", async () => {
+    const imageId = "pubimg000000000000000000000003";
+    const key = `public/users/u3/${imageId}/medium.webp`;
+    await ImageAsset.create({
+      imageId,
+      ownerId: "u3",
+      entityType: "user",
+      entityId: "u3",
+      imageType: "user_profile",
+      visibility: "public",
+      width: 800,
+      height: 600,
+      variants: {
+        thumb: {
+          webp: { key: key.replace("medium", "thumb"), width: 200, height: 150, bytes: 10 },
+          avif: { key: key.replace("medium", "thumb").replace(".webp", ".avif"), width: 200, height: 150, bytes: 10 },
+        },
+        medium: {
+          webp: { key, width: 800, height: 600, bytes: 20 },
+          avif: { key: key.replace(".webp", ".avif"), width: 800, height: 600, bytes: 20 },
+        },
+        large: {
+          webp: { key: key.replace("medium", "large"), width: 1200, height: 900, bytes: 30 },
+          avif: { key: key.replace("medium", "large").replace(".webp", ".avif"), width: 1200, height: 900, bytes: 30 },
+        },
+      },
+      keys: [key],
+    });
+
+    const storage = getStorage();
+    await storage.putObject({
+      key,
+      body: Buffer.from("webp"),
+      contentType: "image/webp",
+    });
+
+    const originalDriver = storage.driver;
+    const originalGetPublicUrl = storage.getPublicUrl;
+    Object.defineProperty(storage, "driver", { value: "railway", configurable: true });
+    storage.getPublicUrl = () => null;
+    try {
+      const single = await resolveDeliveryUrl(mediaRefForImageId(imageId));
+      assert.ok(single);
+      assert.match(single, new RegExp(`/api/media/${imageId}`));
+      assert.ok(!single.includes("minio"));
+
+      const [batch] = await resolveDeliveryUrls([mediaRefForImageId(imageId)]);
+      assert.match(batch ?? "", new RegExp(`/api/media/${imageId}`));
+    } finally {
+      Object.defineProperty(storage, "driver", { value: originalDriver, configurable: true });
+      storage.getPublicUrl = originalGetPublicUrl;
+    }
+  });
 });

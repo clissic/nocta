@@ -66,7 +66,7 @@ import {
   looksLikeManagedImageId,
   removeIdentityStoredRef,
   removePhotoRef,
-  resolveAuthorizedPrivateRead,
+  loadAuthorizedPrivateFile,
 } from "../image-service/index.js";
 import { Types } from "mongoose";
 import {
@@ -869,18 +869,21 @@ router.get(
       return res.status(404).json({ error: "Comprobante no encontrado" });
     }
     if (looksLikeManagedImageId(file.filename)) {
-      const resolved = await resolveAuthorizedPrivateRead({
+      const loaded = await loadAuthorizedPrivateFile({
         imageIdOrRef: file.filename,
         viewer: {
           id: req.user!._id.toString(),
           role: req.user!.role,
         },
       });
-      if (!resolved.ok) {
-        return res.status(resolved.status).json({ error: resolved.error });
+      if (!loaded.ok) {
+        return res.status(loaded.status).json({ error: loaded.error });
       }
       res.setHeader("Cache-Control", "private, no-store");
-      return res.redirect(302, resolved.url);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Type", loaded.contentType);
+      res.setHeader("Content-Length", String(loaded.body.length));
+      return res.status(200).send(loaded.body);
     }
     const path = safeClaimEvidencePath(file.filename);
     if (!path || !existsSync(path)) {
@@ -1867,18 +1870,21 @@ router.get(
       return res.status(404).json({ error: "Archivo no encontrado" });
     }
     if (looksLikeManagedImageId(filename)) {
-      const resolved = await resolveAuthorizedPrivateRead({
+      const loaded = await loadAuthorizedPrivateFile({
         imageIdOrRef: filename,
         viewer: {
           id: req.user!._id.toString(),
           role: req.user!.role,
         },
       });
-      if (!resolved.ok) {
-        return res.status(resolved.status).json({ error: resolved.error });
+      if (!loaded.ok) {
+        return res.status(loaded.status).json({ error: loaded.error });
       }
       res.setHeader("Cache-Control", "private, no-store");
-      return res.redirect(302, resolved.url);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Type", loaded.contentType);
+      res.setHeader("Content-Length", String(loaded.body.length));
+      return res.status(200).send(loaded.body);
     }
     const path = safeIdentityVerificationPath(filename);
     if (!path || !existsSync(path)) {

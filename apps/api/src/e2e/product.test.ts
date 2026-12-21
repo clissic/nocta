@@ -521,4 +521,142 @@ describe("producto", { concurrency: 1 }, () => {
     });
     assert.equal(hidden.res.status, 404);
   });
+
+  it("cierra rutas sin sesión con 404 plano y sirve archivos privados de admin en streaming", async () => {
+    const closedPaths = [
+      "/api/venues",
+      "/api/cities",
+      "/api/premium/plans",
+      "/api/unknown-route",
+      "/.env",
+      "/wp-admin",
+    ];
+    for (const closedPath of closedPaths) {
+      const { res, text } = await api(closedPath);
+      assert.equal(res.status, 404, `expected 404 for ${closedPath}`);
+      assert.match(res.headers.get("content-type") ?? "", /text\/plain/);
+      assert.equal(text, "Not Found");
+    }
+
+    const member = await createTestUser({
+      email: "member-stream@nocta.test",
+      name: "Member Stream",
+    });
+
+    const venue = await createTestVenue(member.user._id.toString());
+    const authedVenue = await api(`/api/venues/${venue._id}`, { token: member.token });
+    assert.equal(authedVenue.res.status, 200);
+    const authedCities = await api("/api/cities", { token: member.token });
+    assert.equal(authedCities.res.status, 200);
+
+    const { VenueRequest } = await import("../models/VenueRequest.js");
+    const { ImageAsset } = await import("../models/ImageAsset.js");
+    const { getStorage } = await import("../storage/index.js");
+
+    const admin = await createTestUser({
+      email: "admin-stream@nocta.test",
+      name: "Admin Stream",
+    });
+    await User.updateOne({ _id: admin.user._id }, { $set: { role: "admin" } });
+    const adminLogin = await api("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email: "admin-stream@nocta.test", password: PASSWORD }),
+    });
+    const adminToken = as<{ token: string }>(adminLogin.json).token;
+
+    const identityImageId = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4";
+    const identityKey = `private/identity/${member.user._id}/${identityImageId}/document.jpg`;
+    const identityBytes = Buffer.from("fake-identity-jpeg-bytes");
+    await getStorage().putObject({
+      key: identityKey,
+      body: identityBytes,
+      contentType: "image/jpeg",
+    });
+    await ImageAsset.create({
+      imageId: identityImageId,
+      ownerId: member.user._id.toString(),
+      entityType: "identity",
+      entityId: member.user._id.toString(),
+      imageType: "identity_verification",
+      visibility: "private",
+      width: 800,
+      height: 600,
+      storageKey: identityKey,
+      contentType: "image/jpeg",
+      bytes: identityBytes.length,
+      keys: [identityKey],
+    });
+    await User.updateOne(
+      { _id: member.user._id },
+      {
+        $set: {
+          "identityVerification.status": "pending",
+          "identityVerification.documentFrontPath": identityImageId,
+        },
+      }
+    );
+
+    const identityRes = await api(
+      `/api/admin/identity-verifications/${member.user._id}/files/documentFront`,
+      { token: adminToken }
+    );
+    assert.equal(identityRes.res.status, 200);
+    assert.equal(identityRes.res.headers.get("cache-control"), "private, no-store");
+    assert.equal(identityRes.res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(identityRes.res.headers.get("content-type"), "image/jpeg");
+    assert.equal(identityRes.text, identityBytes.toString("utf8"));
+
+    const evidenceImageId = "b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5";
+    const evidenceKey = `private/claims/req1/${evidenceImageId}/proof.pdf`;
+    const evidenceBytes = Buffer.from("%PDF-1.4-test");
+    await getStorage().putObject({
+      key: evidenceKey,
+      body: evidenceBytes,
+      contentType: "application/pdf",
+    });
+    await ImageAsset.create({
+      imageId: evidenceImageId,
+      ownerId: member.user._id.toString(),
+      entityType: "venue_request",
+      entityId: "req1",
+      imageType: "claim_evidence",
+      visibility: "private",
+      width: 0,
+      height: 0,
+      storageKey: evidenceKey,
+      contentType: "application/pdf",
+      bytes: evidenceBytes.length,
+      keys: [evidenceKey],
+    });
+    const reqDoc = await VenueRequest.create({
+      requesterId: member.user._id,
+      kind: "new_venue",
+      name: "Bar Stream",
+      type: "bar",
+      address: "18 de Julio 1234",
+      country: "Uruguay",
+      city: "Montevideo",
+      location: { type: "Point", coordinates: [-56.16, -34.9] },
+      wantsToManage: true,
+      evidenceFiles: [
+        {
+          id: "ev1",
+          originalName: "proof.pdf",
+          filename: evidenceImageId,
+          mimeType: "application/pdf",
+          size: evidenceBytes.length,
+        },
+      ],
+    });
+
+    const evidenceRes = await api(
+      `/api/admin/venue-requests/${reqDoc._id}/evidence/ev1`,
+      { token: adminToken }
+    );
+    assert.equal(evidenceRes.res.status, 200);
+    assert.equal(evidenceRes.res.headers.get("cache-control"), "private, no-store");
+    assert.equal(evidenceRes.res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(evidenceRes.res.headers.get("content-type"), "application/pdf");
+    assert.equal(evidenceRes.text, evidenceBytes.toString("utf8"));
+  });
 });
