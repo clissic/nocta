@@ -91,6 +91,7 @@ const linking = {
         },
       },
       VenueDetail: "venues/:venueId",
+      VenueManage: "venues/:venueId/manage",
       Chat: "matches/:matchId",
     },
   },

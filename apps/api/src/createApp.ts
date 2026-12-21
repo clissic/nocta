@@ -18,6 +18,7 @@ import authRoutes from "./routes/auth.js";
 import oauthRoutes from "./routes/oauth.js";
 import profileRoutes from "./routes/profile.js";
 import venueRoutes from "./routes/venues.js";
+import venueMpRoutes from "./routes/venueMp.js";
 import presenceRoutes from "./routes/presence.js";
 import discoverRoutes from "./routes/discover.js";
 import matchRoutes from "./routes/matches.js";
@@ -101,6 +102,7 @@ export function createApp() {
   app.use("/api/auth/oauth", oauthRoutes);
   app.use("/api/auth", authRoutes);
   app.use("/api/profile", profileRoutes);
+  app.use("/api/venues", venueMpRoutes);
   app.use("/api/venues", venueRoutes);
   app.use("/api/presence", presenceRoutes);
   app.use("/api/discover", discoverRoutes);

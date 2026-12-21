@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +12,8 @@ import { useFocusEffect } from "@react-navigation/native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
 import {
   MAX_PHOTO_UPLOAD_BYTES,
   VENUE_PHOTO_FALLBACK,
@@ -39,6 +42,15 @@ type LocalImage = {
   name: string;
   mimeType: string;
 };
+
+type MpLinkStatus = {
+  linked: boolean;
+  collectorId: string | null;
+  nickname: string | null;
+  linkedAt: string | null;
+};
+
+WebBrowser.maybeCompleteAuthSession();
 
 const PHOTO_LIMIT_MB = Math.round(MAX_PHOTO_UPLOAD_BYTES / (1024 * 1024));
 
@@ -94,6 +106,8 @@ export function VenueManageScreen({ navigation, route }: Props) {
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [paymentHelpOpen, setPaymentHelpOpen] = useState(false);
+  const [mpStatus, setMpStatus] = useState<MpLinkStatus | null>(null);
+  const [mpBusy, setMpBusy] = useState(false);
 
   const [newsTitle, setNewsTitle] = useState("");
   const [newsBody, setNewsBody] = useState("");
@@ -141,12 +155,14 @@ export function VenueManageScreen({ navigation, route }: Props) {
         return;
       }
       setVenue(nextVenue);
-      const [newsRes, promoRes] = await Promise.all([
+      const [newsRes, promoRes, mpRes] = await Promise.all([
         api<{ news: VenueNews[] }>(`/api/venues/${venueId}/news`),
         api<{ promotions: Promotion[] }>(`/api/venues/${venueId}/promotions`),
+        api<MpLinkStatus>(`/api/venues/${venueId}/mp`),
       ]);
       setNews(newsRes.news);
       setPromos(promoRes.promotions);
+      setMpStatus(mpRes);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
         toast.error("No tenés permiso para administrar este Espacio");
@@ -171,6 +187,107 @@ export function VenueManageScreen({ navigation, route }: Props) {
       void load();
     }, [load])
   );
+
+  async function refreshMpStatus() {
+    try {
+      const mpRes = await api<MpLinkStatus>(`/api/venues/${venueId}/mp`);
+      setMpStatus(mpRes);
+    } catch {
+      return;
+    }
+  }
+
+  async function linkMercadoPago() {
+    if (mpBusy) return;
+    setMpBusy(true);
+    try {
+      const returnUrl = Linking.createURL(`venues/${venueId}/manage`);
+      const res = await api<{ authorizeUrl: string }>(
+        `/api/venues/${venueId}/mp/oauth/start?client=mobile&returnUrl=${encodeURIComponent(returnUrl)}`
+      );
+      if (!res.authorizeUrl) {
+        toast.error("No se pudo iniciar la vinculación");
+        return;
+      }
+      const result = await WebBrowser.openAuthSessionAsync(
+        res.authorizeUrl,
+        returnUrl
+      );
+      if (result.type !== "success" || !("url" in result) || !result.url) {
+        return;
+      }
+      const parsed = Linking.parse(result.url);
+      const mp =
+        typeof parsed.queryParams?.mp === "string"
+          ? parsed.queryParams.mp
+          : Array.isArray(parsed.queryParams?.mp)
+            ? parsed.queryParams.mp[0]
+            : undefined;
+      if (mp === "linked") {
+        toast.success("Cuenta de Mercado Pago vinculada");
+        await refreshMpStatus();
+        return;
+      }
+      if (mp === "error") {
+        const raw = parsed.queryParams?.mpMessage;
+        const message =
+          typeof raw === "string"
+            ? raw
+            : Array.isArray(raw)
+              ? raw[0]
+              : undefined;
+        toast.error(message?.trim() || "No se pudo vincular Mercado Pago");
+        return;
+      }
+      await refreshMpStatus();
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo iniciar la vinculación"
+      );
+    } finally {
+      setMpBusy(false);
+    }
+  }
+
+  function unlinkMercadoPago() {
+    if (mpBusy) return;
+    Alert.alert(
+      "Desvincular Mercado Pago",
+      "¿Desvincular la cuenta de Mercado Pago de este Espacio?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Desvincular",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setMpBusy(true);
+              try {
+                await api(`/api/venues/${venueId}/mp`, { method: "DELETE" });
+                setMpStatus({
+                  linked: false,
+                  collectorId: null,
+                  nickname: null,
+                  linkedAt: null,
+                });
+                toast.success("Cuenta desvinculada");
+              } catch (err) {
+                toast.error(
+                  err instanceof ApiError
+                    ? err.message
+                    : "No se pudo desvincular Mercado Pago"
+                );
+              } finally {
+                setMpBusy(false);
+              }
+            })();
+          },
+        },
+      ]
+    );
+  }
 
   async function pickNewsPhoto() {
     const result = await ImagePicker.launchImageLibraryAsync({
@@ -651,6 +768,15 @@ export function VenueManageScreen({ navigation, route }: Props) {
               <Text style={styles.muted}>
                 Vinculá la cuenta donde querés recibir los pagos de este Espacio.
               </Text>
+              {mpStatus?.linked ? (
+                <Text style={styles.muted}>
+                  Vinculada
+                  {mpStatus.nickname ? ` como ${mpStatus.nickname}` : ""}
+                  {mpStatus.collectorId
+                    ? ` · ID ${mpStatus.collectorId}`
+                    : ""}
+                </Text>
+              ) : null}
               {paymentHelpOpen ? (
                 <Text style={styles.help}>
                   La cuenta se utilizará para recibir el dinero de entradas,
@@ -659,17 +785,29 @@ export function VenueManageScreen({ navigation, route }: Props) {
               ) : null}
             </View>
           </View>
-          <Pressable
-            style={styles.editBtn}
-            onPress={() =>
-              toast.info(
-                "La vinculación segura con Mercado Pago estará disponible próximamente"
-              )
-            }
-          >
-            <Ionicons name="link" size={16} color={colors.onPrimary} />
-            <Text style={styles.editBtnText}>Configurar cuenta</Text>
-          </Pressable>
+          {mpStatus?.linked ? (
+            <Pressable
+              style={styles.editBtn}
+              disabled={mpBusy}
+              onPress={unlinkMercadoPago}
+            >
+              <Ionicons name="close-circle-outline" size={16} color={colors.onPrimary} />
+              <Text style={styles.editBtnText}>
+                {mpBusy ? "Desvinculando…" : "Desvincular"}
+              </Text>
+            </Pressable>
+          ) : (
+            <Pressable
+              style={styles.editBtn}
+              disabled={mpBusy}
+              onPress={() => void linkMercadoPago()}
+            >
+              <Ionicons name="link" size={16} color={colors.onPrimary} />
+              <Text style={styles.editBtnText}>
+                {mpBusy ? "Abriendo…" : "Configurar cuenta"}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
     </Screen>

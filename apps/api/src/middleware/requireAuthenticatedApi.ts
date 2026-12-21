@@ -16,6 +16,13 @@ function isPublicApiRequest(req: Request): boolean {
   if (req.method === "POST" && (path === "/premium/webhook" || path === "/premium/webhook/")) {
     return true;
   }
+  if (
+    req.method === "GET" &&
+    (path === "/venues/mp/oauth/callback" ||
+      path === "/venues/mp/oauth/callback/")
+  ) {
+    return true;
+  }
   if (req.method === "GET" && TEASER_PATH_RE.test(path)) {
     return true;
   }

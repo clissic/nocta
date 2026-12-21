@@ -9,6 +9,20 @@ const locationSchema = new Schema(
   { _id: false }
 );
 
+const mercadoPagoSchema = new Schema(
+  {
+    collectorId: { type: String, trim: true },
+    nickname: { type: String, trim: true },
+    liveMode: { type: Boolean, default: true },
+    accessTokenEnc: { type: String },
+    refreshTokenEnc: { type: String },
+    tokenExpiresAt: { type: Date },
+    linkedAt: { type: Date },
+    linkedByUserId: { type: Schema.Types.ObjectId, ref: "User" },
+  },
+  { _id: false }
+);
+
 const venueSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -26,6 +40,7 @@ const venueSchema = new Schema(
       index: true,
       default: undefined,
     },
+    mercadoPago: { type: mercadoPagoSchema, default: undefined },
     followersCount: { type: Number, default: 0, min: 0 },
     /** Promedio de reseñas activas (1–5). */
     ratingAvg: { type: Number, default: 0, min: 0, max: 5 },

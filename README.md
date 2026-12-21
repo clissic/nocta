@@ -215,6 +215,9 @@ Ver `apps/api/.env.example`.
 | `RESEND_API_KEY` | Mail vía Resend (HTTPS). En `auto` tiene prioridad; sin dominio solo envía al mail de la cuenta Resend |
 | `SMTP_*` / `MAIL_FROM` / `MAIL_NOTIFY_TO` / `MAIL_DEV_LOG` | Nodemailer (DNS IPv4); `MAIL_NOTIFY_TO` recibe solicitudes de Espacios (fallback `SMTP_USER`) |
 | OAuth `GOOGLE_*` / `APPLE_*` / `MICROSOFT_*` / `MICROSOFT_TENANT` | Social login (`MICROSOFT_TENANT` default `common`) |
+| `MP_ACCESS_TOKEN` / `MP_CURRENCY` / `MP_BACK_URL` / `MP_WEBHOOK_SECRET?` | Premium (PreApproval a la cuenta de Nocta) |
+| `MP_CLIENT_ID` / `MP_CLIENT_SECRET` / `MP_OAUTH_REDIRECT_URI?` | OAuth para vincular la cuenta MP del organizador al Espacio |
+| `TOKEN_ENCRYPTION_KEY` | 32 bytes en base64; cifra access/refresh tokens del organizador (AES-256-GCM) |
 | `TURNSTILE_SECRET_KEY` | Secret de Cloudflare Turnstile. Si está, registro, login y recupero exigen el token en web y app. El widget queda oculto si el chequeo pasa solo y aparece únicamente cuando Cloudflare pide confirmación. Site key pública: `VITE_TURNSTILE_SITE_KEY` (web) y `EXPO_PUBLIC_TURNSTILE_SITE_KEY` (app). El WebView de la app usa origen `http://localhost` hasta el dominio público (`EXPO_PUBLIC_TURNSTILE_BASE_URL`) |
 | `STORAGE_DRIVER` | `auto` (default) \| `railway` \| `memory` — Object Storage |
 | `MEMORY_STORAGE_DIR` | Solo con `memory`: carpeta de blobs (default `apps/api/.data/memory-storage`). `0`/`off` = solo RAM |
@@ -570,6 +573,10 @@ Modelo: `passwordHash` opcional; `oauthAccounts[]` `{ provider, providerUserId }
 | `GET` | `/api/venues` | — | Paginado `page`, `limit` (default/máx `VENUES_PAGE_SIZE` = 9), `type`, `q` |
 | `GET` | `/api/venues/:id` | — / optionalAuth | Activo + últimas 3 promos vigentes + 3 noticias + `ratingAvg`/`ratingCount`/`myReview?`/`isFollowing?`/`owner?` |
 | `GET` | `/api/venues/:id/manage` | admin o organizador | Datos administrables; también funciona si está inactivo |
+| `GET` | `/api/venues/:id/mp` | admin o organizador | Estado de vinculación MP (`linked`, `collectorId`, `nickname`, `linkedAt`; sin tokens) |
+| `GET` | `/api/venues/:id/mp/oauth/start` | admin o organizador | `?client=web\|mobile&returnUrl?` → `{ authorizeUrl }` (JSON) o 302 a MP |
+| `GET` | `/api/venues/mp/oauth/callback` | público | Exchange OAuth seller; redirige a manage con `?mp=linked\|error` |
+| `DELETE` | `/api/venues/:id/mp` | admin o organizador | Desvincula la cuenta MP del Espacio |
 | `GET` | `/api/venues/admin/all` | admin | Incluye inactivos; paginado (`page`, `limit` mínimo 10, `q`) y con `owner` |
 | `POST` | `/api/venues` | admin | Multipart: mismos datos de una recomendación (nombre, tipo, país/ciudad, mapa, dirección, portada WebP, descripción, contacto opcional) + `ownerId` obligatorio; crea el Espacio activo de inmediato |
 | `PATCH` | `/api/venues/:id` | admin | Edición / `active` / reasignar `ownerId` |
@@ -656,6 +663,16 @@ Planes `nocta_2am` / `nocta_4am` / `nocta_6am` con periodos 1 / 3 / 6 / 12 meses
 | `POST` | `/api/premium/webhook` | Webhook Mercado Pago (sin JWT) |
 
 Env: `MP_ACCESS_TOKEN`, `MP_CURRENCY`, `MP_BACK_URL` (https pública; Mercado Pago rechaza `localhost`), `MP_WEBHOOK_SECRET?`. Mobile abre `initPoint` con `expo-web-browser`.
+
+### Mercado Pago del organizador (vincular cuenta)
+
+OAuth **Authorization code + PKCE** para que el organizador vincule su cuenta MP a un Espacio (tokens cifrados en `Venue.mercadoPago`). No crea cobros todavía: entradas/promos siguen sin checkout; Premium sigue con `MP_ACCESS_TOKEN` de Nocta.
+
+1. `GET /api/venues/:id/mp/oauth/start` (JWT) → URL de autorización MP
+2. Callback `GET /api/venues/mp/oauth/callback` (público) → exchange + cifrado → redirect a `/venues/:id/manage?mp=linked` (web) o deep link `venues/:venueId/manage` (mobile)
+3. `GET /api/venues/:id/mp` / `DELETE /api/venues/:id/mp` — estado y desvincular
+
+Env: `MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` (32 bytes base64), `MP_OAUTH_REDIRECT_URI?` (default `{API_PUBLIC_URL}/api/venues/mp/oauth/callback`). Redirect exacto en el panel de la app MP. Activar Authorization code + PKCE (S256).
 
 ### Notificaciones
 
@@ -834,7 +851,7 @@ Reglas Cursor: `.cursor/rules/nocta.mdc`, `wordmark-nocta.mdc`, `toasts.mdc`, `e
 | `/` | Landing pública (logo + Ingresar → `/login`). Con sesión completa redirige a `/venues` |
 | `/venues` | Home de usuario. Cards 1/2/3 cols; strip “Publicado” con punto rojo que pulsa + CTA Discover; CTA para solicitar un Espacio faltante; ícono verificado si hay `ownerId` |
 | `/venues/:id` | Foto + mapa CARTO/Leaflet (`col-12` / `col-md-5` en desktop; en mobile el mapa va bajo el hero); reseñas y CTA; ícono de organizador al lado del nombre. Mobile nativo: mapa al final del detalle (`VenueMap`) |
-| `/venues/:id/manage` | Organizador: descripción, seguidores, acceso a edición, noticias, promos y Mercado Pago “próximamente” |
+| `/venues/:id/manage` | Organizador: descripción, seguidores, acceso a edición, noticias, promos y vincular/desvincular Mercado Pago |
 | `/venues/:id/edit` | Edición separada del Espacio: identidad, País/Ciudad, mapa, descripción y reemplazo opcional de portada |
 | `/likes` | Likes recibidos pendientes: plan **4 AM+** ve foto/nombre + Discover; free / 2 AM teaser blur del servidor + modal Premium; grilla 2 cols en mobile |
 | `/muro` | Redirect a `/venues` (pantalla retirada) |

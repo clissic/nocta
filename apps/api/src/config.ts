@@ -128,7 +128,18 @@ export const config = {
     backUrl:
       env("MP_BACK_URL") ||
       `${env("CLIENT_ORIGIN", "http://localhost:5173").replace(/\/$/, "")}/premium?status=success`,
+    /** OAuth sellers (vincular cuenta del organizador). */
+    clientId: env("MP_CLIENT_ID"),
+    clientSecret: env("MP_CLIENT_SECRET"),
+    oauthRedirectUri:
+      env("MP_OAUTH_REDIRECT_URI") ||
+      `${env("API_PUBLIC_URL", "http://localhost:4000").replace(/\/$/, "")}/api/venues/mp/oauth/callback`,
   },
+  /**
+   * AES-256-GCM para tokens de terceros (p. ej. Mercado Pago del organizador).
+   * 32 bytes en base64. Sin valor válido no se pueden vincular cuentas MP.
+   */
+  tokenEncryptionKey: env("TOKEN_ENCRYPTION_KEY"),
   oauth: {
     google: {
       clientId: env("GOOGLE_CLIENT_ID"),
