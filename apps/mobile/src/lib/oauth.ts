@@ -23,7 +23,7 @@ function queryParam(
 }
 
 /**
- * OAuth vía API (`?client=mobile&returnUrl=`) → Google → callback API → deep link.
+ * OAuth vía API (`?client=mobile&returnUrl=`) → IdP (Google/Microsoft) → callback API → deep link.
  * `returnUrl` = `Linking.createURL("auth/callback")` para que Expo Go / AuthSession
  * cierre el browser (con solo `nocta://` el emulador suele quedar en “cargando”).
  *

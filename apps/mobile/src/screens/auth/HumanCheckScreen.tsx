@@ -26,16 +26,25 @@ export function HumanCheckScreen({ navigation, route }: Props) {
   const [sent, setSent] = useState(false);
   const [turnstileKey, setTurnstileKey] = useState(0);
   const started = useRef(false);
+  const paused = useRef(false);
 
   function fail(message: string) {
     started.current = false;
+    paused.current = true;
     setBusy(false);
     setError(message);
+  }
+
+  function retry() {
+    paused.current = false;
+    started.current = false;
+    setBusy(false);
+    setError("");
     setTurnstileKey((current) => current + 1);
   }
 
   async function onToken(token: string) {
-    if (!token || started.current) return;
+    if (!token || started.current || paused.current) return;
     started.current = true;
     setError("");
     setBusy(true);
@@ -113,6 +122,11 @@ export function HumanCheckScreen({ navigation, route }: Props) {
           />
           {busy ? <Text style={styles.hint}>Un momento…</Text> : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? (
+            <Pressable onPress={retry} disabled={busy}>
+              <Text style={styles.retry}>Reintentar</Text>
+            </Pressable>
+          ) : null}
           <Pressable onPress={() => navigation.goBack()} disabled={busy}>
             <Text style={styles.link}>Volver</Text>
           </Pressable>
@@ -149,6 +163,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: "center",
     marginBottom: spacing.sm,
+  },
+  retry: {
+    color: colors.primary,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 15,
+    textAlign: "center",
+    marginTop: spacing.sm,
   },
   link: {
     color: colors.textMuted,

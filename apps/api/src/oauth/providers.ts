@@ -138,6 +138,7 @@ async function exchangeCode(
       client_secret: config.oauth.microsoft.clientSecret,
       redirect_uri: redirect,
       grant_type: "authorization_code",
+      scope: "openid email profile User.Read",
     });
     const res = await fetch(
       `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`,
@@ -227,13 +228,21 @@ async function profileFromIdToken(
   const { payload } = await jwtVerify(idToken, microsoftJwks, {
     audience: config.oauth.microsoft.clientId,
   });
+  const issuer = String(payload.iss ?? "");
+  if (
+    !/^https:\/\/login\.microsoftonline\.com\/[^/]+\/v2\.0$/i.test(issuer)
+  ) {
+    throw new Error("Issuer Microsoft inválido");
+  }
   const email = String(
     payload.email ?? payload.preferred_username ?? ""
   ).toLowerCase();
   if (!email) throw new Error("Microsoft no devolvió email");
+  const providerUserId = String(payload.oid ?? payload.sub ?? "");
+  if (!providerUserId) throw new Error("Microsoft no devolvió id de usuario");
   return {
     provider,
-    providerUserId: String(payload.sub ?? payload.oid),
+    providerUserId,
     email,
     name: typeof payload.name === "string" ? payload.name : undefined,
   };

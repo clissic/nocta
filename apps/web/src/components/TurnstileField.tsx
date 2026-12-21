@@ -66,6 +66,7 @@ export function TurnstileField({ resetKey, onToken, onError }: Props) {
     if (!host) return;
     let widgetId = "";
     let cancelled = false;
+    let solved = false;
 
     void loadTurnstile()
       .then(() => {
@@ -76,9 +77,12 @@ export function TurnstileField({ resetKey, onToken, onError }: Props) {
           size: "normal",
           appearance: "always",
           retry: "never",
-          callback: (token) => onTokenRef.current(token),
+          callback: (token) => {
+            solved = true;
+            onTokenRef.current(token);
+          },
           "expired-callback": () => {
-            if (widgetId && window.turnstile) window.turnstile.reset(widgetId);
+            if (!solved) onErrorRef.current?.();
           },
           "error-callback": () => {
             onErrorRef.current?.();

@@ -34,7 +34,7 @@ App de citas acotada a salidas nocturnas: el perfil permanece oculto hasta publi
 
 Flujo usuario:
 
-1. Auth (email/password u OAuth Google; Apple y Microsoft UI deshabilitadas “próximamente”) → onboarding
+1. Auth (email/password u OAuth Google / Microsoft; Apple UI deshabilitada “próximamente”) → onboarding
 2. Espacios (búsqueda + filtro por tipo + paginación) → publicar presencia
 3. Discover del espacio → like/pass → match → chat
 4. Likes: plan **4 AM+** (`see_likes`) revela identidad y abre ese perfil en Discover; free / 2 AM reciben teaser **blur del servidor** + candado y se ofrecen paquetes
@@ -559,7 +559,7 @@ La zona horaria de vigencia de promos se deriva del país del perfil (Uruguay = 
 5. JWT → `{CLIENT_ORIGIN}/auth/callback?token=...` (web) o `nocta://auth/callback?token=...` (mobile; scheme = `MOBILE_APP_SCHEME`)
 6. Error → `{CLIENT_ORIGIN}/login?error=...`
 
-En login, Apple y Microsoft están deshabilitados en UI (toast “próximamente”); las rutas backend siguen existiendo.
+En login, Apple sigue deshabilitado en UI (toast “próximamente”). Google y Microsoft usan el mismo flujo OAuth si están configurados en el env.
 
 Modelo: `passwordHash` opcional; `oauthAccounts[]` `{ provider, providerUserId }`; `authProvider`.
 
@@ -827,7 +827,7 @@ Reglas Cursor: `.cursor/rules/nocta.mdc`, `wordmark-nocta.mdc`, `toasts.mdc`, `e
 
 | Ruta | Pantalla |
 |------|----------|
-| `/login` · `/register` | Auth con escena Nocta. Tras enviar login, registro o recupero, `/auth/check` muestra Turnstile centrado y sigue con esa solicitud al verificar. Login local/OAuth informa suspensiones temporales o permanentes con fecha de inicio/fin; Apple/Microsoft deshabilitados (toast) |
+| `/login` · `/register` | Auth con escena Nocta. Tras enviar login, registro o recupero, `/auth/check` muestra Turnstile centrado y sigue con esa solicitud al verificar. Login local/OAuth informa suspensiones temporales o permanentes con fecha de inicio/fin; Google y Microsoft activos si hay env; Apple deshabilitado (toast) |
 | `/verify-email` | OTP 6 dígitos, pegado y reenvío con cooldown |
 | `/auth/callback` | Recibe `?token=` post-OAuth |
 | `/onboarding` | 6 pasos: datos + identidad + ubicación → estilo de vida → trabajo → búsqueda (1) + gustos → fotos (guardar) → Planazos (3 planes Premium; Omitir) |
@@ -921,7 +921,7 @@ App: `apps/mobile` (workspace `@nocta/mobile`). La web (`npm run dev:web`) **no*
 
 `extra.eas.projectId` está fijo en `app.config.ts` (proyecto `@clissic/nocta`). EAS no puede escribir ese archivo porque la config es dinámica, y no lee un `EAS_PROJECT_ID` del `.env`. Un projectId inventado hace que Expo Go pida *Log in / Proceed anonymously* en cada reload y robe el stdin de Metro.
 
-Opcional API (media absolutizada): en local suele bastar `API_PUBLIC_URL=http://localhost:4000`. Para OAuth en emulador ver [OAuth Google (mobile)](#oauth-google-mobile).
+Opcional API (media absolutizada): en local suele bastar `API_PUBLIC_URL=http://localhost:4000`. Para OAuth en emulador ver [OAuth Google / Microsoft (mobile)](#oauth-google--microsoft-mobile).
 
 ### Emulador Android (Windows)
 
@@ -966,11 +966,11 @@ Dos terminales en `C:\dev\Nocta` (+ el emulador):
 
 Smoke demo: `sofia@nocta.app` con la contraseña de las cuentas demo (ver [Credenciales demo](#credenciales-demo)) → Espacios → publicar presencia → Discover (Jackson Bar). Otras demos: misma sección.
 
-### OAuth Google (mobile)
+### OAuth Google / Microsoft (mobile)
 
-Flujo: botón Google → `expo-web-browser` → `GET /api/auth/oauth/google?client=mobile&returnUrl=<Linking.createURL>` → Google → callback API → vuelve al `returnUrl` con `?token=…` (en Expo Go es `exp://…/--/auth/callback`; en build nativo puede ser `nocta://…`). Sin `returnUrl` compatible el browser del emulador suele quedar en “cargando” tras elegir la cuenta.
+Flujo: botón Google o Microsoft → `expo-web-browser` → `GET /api/auth/oauth/:provider?client=mobile&returnUrl=<Linking.createURL>` → IdP → callback API → vuelve al `returnUrl` con `?token=…` (en Expo Go es `exp://…/--/auth/callback`; en build nativo puede ser `nocta://…`). Sin `returnUrl` compatible el browser del emulador suele quedar en “cargando” tras elegir la cuenta.
 
-Mismos `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` que la web (`apps/api/.env`).
+Mismos `GOOGLE_*` / `MICROSOFT_*` que la web (`apps/api/.env`).
 
 #### Google Cloud Console
 
@@ -985,9 +985,21 @@ Mismos `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` que la web (`apps/api/.env`).
    ```
 4. **No uses** `http://10.0.2.2:…` ni IPs privadas (`192.168.x.x`) como redirect: Google las rechaza (*debe terminar con un dominio público* / *Dominio privado principal*).
 
+#### Microsoft Entra (Azure)
+
+1. [Registros de aplicaciones](https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade) → app con tipo **Web**.
+2. **URI de redirección** (exacta, con path):
+   ```
+   http://localhost:4000/api/auth/oauth/microsoft/callback
+   https://<tu-api-prod>/api/auth/oauth/microsoft/callback
+   ```
+3. Certificados y secretos → **secreto de cliente** → `MICROSOFT_CLIENT_SECRET`.
+4. `MICROSOFT_CLIENT_ID` = Id. de aplicación (cliente). `MICROSOFT_TENANT` suele ser `common` (cuentas personales + trabajo/escuela).
+5. Permisos de API: Microsoft Graph `openid`, `email`, `profile`, `User.Read` (delegados).
+
 #### Emulador Android (recomendado: `adb reverse`)
 
-Google solo acepta `localhost` en local; el navegador del AVD no llega solo a la API del host. Solución:
+Google/Microsoft en local usan `localhost` en el redirect; el navegador del AVD no llega solo a la API del host. Solución:
 
 1. Emulador prendido. En PowerShell (cualquier carpeta):
    ```powershell
@@ -995,14 +1007,14 @@ Google solo acepta `localhost` en local; el navegador del AVD no llega solo a la
    & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:4000 tcp:4000
    ```
    Si `devices` muestra `emulator-…. device` y el reverse no falla, listo.
-2. En `apps/api/.env`: `API_PUBLIC_URL=http://localhost:4000` (y el redirect `localhost` ya registrado en Google).
-3. Reiniciá la API (`npm run dev:api`) y probá Continuar con Google en la app.
+2. En `apps/api/.env`: `API_PUBLIC_URL=http://localhost:4000` (y el redirect `localhost` ya registrado en Google/Azure).
+3. Reiniciá la API (`npm run dev:api`) y probá Continuar con Google o Microsoft en la app.
 
 Repetí el `adb reverse` si reiniciás el emulador o se desconecta adb.
 
 #### Dispositivo físico
 
-`API_PUBLIC_URL` con un host que Google acepte (p. ej. tunnel tipo ngrok/`*.railway.app`) y ese mismo URL como redirect en la consola. Las IPs LAN suelen ser rechazadas por Google igual que `10.0.2.2`.
+`API_PUBLIC_URL` con un host que el IdP acepte (p. ej. tunnel tipo ngrok/`*.railway.app`) y ese mismo URL como redirect en la consola. Las IPs LAN suelen ser rechazadas igual que `10.0.2.2`.
 
 ### Atajos Metro / Expo
 
@@ -1027,8 +1039,8 @@ Recargar preferí **`r`** en Metro o el menú de desarrollo del emulador. El Rel
 | Foto de perfil desaparece tras reiniciar la API | Con `STORAGE_DRIVER=memory` + Atlas: re-subí una vez (persistencia en `apps/api/.data/memory-storage`). Si Railway 403, no uses `railway` hasta arreglar el bucket |
 | Algunas portadas de Espacios en blanco / 404 `/images/venues/...` | Solo ~20 assets en `apps/web/public/images/venues`; la API sirve ese directorio en `GET /images/...`; el resto usa `VENUE_PHOTO_FALLBACK` (Unsplash) vía `NoctaImage` |
 | `Unable to connect to adb daemon` al boot del AVD | Suele resolverse solo al iniciar `adb`; si el emulador queda offline, cerrarlo y volver a abrir |
-| Google OAuth: redirect inválido / `10.0.2.2` rechazado | No registres IPs privadas en Google. Usá `localhost` + `adb reverse tcp:4000 tcp:4000` (ver [OAuth Google (mobile)](#oauth-google-mobile)) |
-| OAuth abre Google pero falla el callback en emulador | `API_PUBLIC_URL=http://localhost:4000`, redirect localhost en Console, `adb reverse` activo, API reiniciada |
+| Google/Microsoft OAuth: redirect inválido / `10.0.2.2` rechazado | No registres IPs privadas. Usá `localhost` + `adb reverse tcp:4000 tcp:4000` (ver [OAuth Google / Microsoft (mobile)](#oauth-google--microsoft-mobile)) |
+| OAuth abre el IdP pero falla el callback en emulador | `API_PUBLIC_URL=http://localhost:4000`, redirect localhost en Console/Azure, `adb reverse` activo, API reiniciada |
 
 ### Dispositivo físico
 
@@ -1076,7 +1088,7 @@ $env:EAS_NO_VCS=1; npx eas-cli build -p android --profile development
 
 | Área | Qué hay |
 |------|---------|
-| **Auth** | Login / register / forgot = panel + `NoctaWordmark`. Al enviar, una pantalla centrada muestra Turnstile (WebView, origen `localhost`) y sigue con esa solicitud al verificar. Register: reglas de contraseña, confirmar, términos (el enlace abre el documento), marketing. Verify / reset = `AuthAtmosphere`. OAuth Google vía `expo-web-browser` + `?client=mobile` (Apple/Microsoft = stub) |
+| **Auth** | Login / register / forgot = panel + `NoctaWordmark`. Al enviar, una pantalla centrada muestra Turnstile (WebView, origen `localhost`) y sigue con esa solicitud al verificar. Register: reglas de contraseña, confirmar, términos (el enlace abre el documento), marketing. Verify / reset = `AuthAtmosphere`. OAuth Google / Microsoft vía `expo-web-browser` + `?client=mobile` (Apple = stub) |
 | **Onboarding** | 6 pasos (parity web) + Planazos en carrusel horizontal (la tarjeta se centra al deslizar; beneficios completos, con explicación al tocar el ícono). El precio “Desde …/mes” es el del plan anual y la tarjeta lo aclara. Tocar una tarjeta abre Premium en los periodos de ese plan. Editar perfil reusa el flujo (`Onboarding` con `edit`) |
 | **Barra superior** | Igual que la web en mobile: wordmark a Espacios, contador de Boost con pulso lima, campana con panel (últimas 5 + Ver más) y menú de cuenta desde la derecha (perfil, editar, configuración, Teleport con tuerca a sus opciones —si no hay Premium abre la compra de 2 A.M.—, Boost, Premium, Mis promos con QR, cerrar sesión). El pie abre Términos |
 | **Tabs** | Espacios · Likes · Discover (FAB) · Matches · Perfil |

@@ -25,16 +25,25 @@ export function HumanCheckPage() {
   const [sent, setSent] = useState(false);
   const [turnstileKey, setTurnstileKey] = useState(0);
   const started = useRef(false);
+  const paused = useRef(false);
 
   function fail(message: string) {
     started.current = false;
+    paused.current = true;
     setBusy(false);
     setError(message);
+  }
+
+  function retry() {
+    paused.current = false;
+    started.current = false;
+    setBusy(false);
+    setError("");
     setTurnstileKey((current) => current + 1);
   }
 
   async function onToken(token: string) {
-    if (!request || !token || started.current) return;
+    if (!request || !token || started.current || paused.current) return;
     started.current = true;
     setError("");
     setBusy(true);
@@ -124,11 +133,7 @@ export function HumanCheckPage() {
               resetKey={turnstileKey}
               onToken={(token) => void onToken(token)}
               onError={() => {
-                started.current = false;
-                setBusy(false);
-                setError(
-                  "No pudimos verificar que seas una persona. Probá de nuevo."
-                );
+                fail("No pudimos verificar que seas una persona. Probá de nuevo.");
               }}
             />
             {busy ? <p className="small text-secondary mb-0">Un momento…</p> : null}
@@ -137,12 +142,7 @@ export function HumanCheckPage() {
               <button
                 type="button"
                 className="btn btn-link d-block mx-auto py-0"
-                onClick={() => {
-                  started.current = false;
-                  setBusy(false);
-                  setError("");
-                  setTurnstileKey((current) => current + 1);
-                }}
+                onClick={retry}
               >
                 Reintentar
               </button>
