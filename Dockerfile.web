@@ -1,0 +1,48 @@
+FROM node:24.22.1-slim AS builder
+WORKDIR /app
+ENV MONGOMS_DISABLE_POSTINSTALL=1
+
+ARG VITE_API_URL=
+ARG VITE_TURNSTILE_SITE_KEY=
+ARG VITE_CARTO_BASEMAPS_API_KEY=
+ARG VITE_SENTRY_DSN=
+ARG VITE_SENTRY_ENVIRONMENT=production
+ARG VITE_SENTRY_TRACES_SAMPLE_RATE=0.1
+
+ENV VITE_API_URL=$VITE_API_URL
+ENV VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
+ENV VITE_CARTO_BASEMAPS_API_KEY=$VITE_CARTO_BASEMAPS_API_KEY
+ENV VITE_SENTRY_DSN=$VITE_SENTRY_DSN
+ENV VITE_SENTRY_ENVIRONMENT=$VITE_SENTRY_ENVIRONMENT
+ENV VITE_SENTRY_TRACES_SAMPLE_RATE=$VITE_SENTRY_TRACES_SAMPLE_RATE
+
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/package.json
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY apps/mobile/package.json apps/mobile/package.json
+
+RUN npm ci --ignore-scripts
+
+COPY packages/shared packages/shared
+COPY apps/web apps/web
+
+RUN npm run build -w @nocta/shared && npm run build -w @nocta/web
+
+FROM node:24.22.1-slim AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+
+COPY --from=builder /app/apps/web/dist ./dist
+COPY --from=builder /app/apps/web/server.mjs ./server.mjs
+
+RUN chown -R node:node /app
+
+USER node
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+CMD ["node", "server.mjs"]

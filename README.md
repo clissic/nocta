@@ -1165,3 +1165,13 @@ Si el build no respeta `.nvmrc`, forzar con variable de entorno `NODE_VERSION=24
 9. Feedback de interacción (copiar, guardar, toggles, errores de acción): **Toast** Bootstrap via `useToast()` — no `alert()`.
 10. Un solo agente full-stack puede tocar `apps/api`, `apps/web`, `packages/shared` y este README.
 11. Scrolls de UI: barra oculta + sombreado de overflow (`OverflowFade` / `.cursor/rules/scrolls.mdc`). No aplica al scrollbar del documento.
+
+
+## Despliegue en homeserver (Docker + MinIO + Cloudflare Tunnel)
+
+El stack para `lucy-homeserver` vive en `docker-compose.homeserver.yml` con `Dockerfile.api`, `Dockerfile.web` y `.env.homeserver.example`:
+
+- Red interna `nocta-net` sin puertos publicados en el host.
+- `minio` interno en `http://minio:9000` con datos en `/srv/data/nocta/minio`; las imágenes públicas se sirven por `/api/media/:id` y los archivos privados por los endpoints autenticados de la API.
+- `nocta-web` sirve `dist/` con `apps/web/server.mjs` (404 plano para sondeos y assets faltantes, headers básicos y rate limit por IP).
+- `cloudflared` publica `nocta.party` (`http://nocta-web:3000`) y `api.nocta.party` (`http://nocta-api:4000`).

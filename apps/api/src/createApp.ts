@@ -32,14 +32,14 @@ import adsRoutes from "./routes/ads.js";
 import mediaRoutes from "./routes/media.js";
 import {
   authedUserLimiter,
-  publicReadLimiter,
+  globalApiIpLimiter,
 } from "./middleware/rateLimits.js";
+import { requireAuthenticatedApi } from "./middleware/requireAuthenticatedApi.js";
 import { rejectBrotli } from "./middleware/rejectBrotli.js";
 
-/** App Express sin listen (tests E2E / boot). */
 export function createApp() {
   const app = express();
-  // Un salto (Railway). Sin esto todos los clientes cuentan como la IP del proxy.
+  app.disable("x-powered-by");
   app.set("trust proxy", 1);
 
   ensureUploadsDir();
@@ -48,7 +48,7 @@ export function createApp() {
   app.use(cors({ origin: config.clientOrigin, credentials: true }));
   app.use(rejectBrotli);
   app.use(express.json({ limit: "2mb" }));
-  app.use(express.urlencoded({ extended: true }));
+  app.use(express.urlencoded({ extended: true, limit: "256kb" }));
   if (process.env.NOCTA_E2E !== "1" && process.env.MORGAN !== "0") {
     const format =
       process.env.MORGAN?.trim() ||
@@ -56,12 +56,6 @@ export function createApp() {
     app.use(morgan(format));
   }
 
-  /**
-   * Fase 11: `/uploads` solo lectura residual (corpus legacy).
-   * Nuevos bytes → TEMP + Image Service; no writes vía esta ruta.
-   * Retirar `express.static` + proxy Vite cuando prod tenga 0 hits
-   * `[legacy-uploads]` (inventario migrado + cleanup confirmado).
-   */
   app.use("/uploads", (req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") {
       noteLegacyUploadBlockedWrite(req.method, req.path);
@@ -83,10 +77,6 @@ export function createApp() {
     })
   );
 
-  /**
-   * Catálogo de marca / portadas de Espacios (`apps/web/public/images`).
-   * Web también las sirve vía Vite; mobile y otros clientes las piden a la API.
-   */
   app.use(
     "/images",
     express.static(WEB_PUBLIC_IMAGES_DIR, {
@@ -104,9 +94,8 @@ export function createApp() {
     });
   });
 
-  app.use("/api/venues", publicReadLimiter);
-  app.use("/api/cities", publicReadLimiter);
-  app.use("/api/ads", publicReadLimiter);
+  app.use("/api", globalApiIpLimiter);
+  app.use("/api", requireAuthenticatedApi);
   app.use("/api", authedUserLimiter);
 
   app.use("/api/auth/oauth", oauthRoutes);
@@ -126,8 +115,10 @@ export function createApp() {
   app.use("/api/ads", adsRoutes);
   app.use("/api/media", mediaRoutes);
 
-  // expressIntegration captura errores de rutas por sí solo; este handler queda
-  // como fallback (API deprecada en el SDK v11, se retira en el próximo major).
+  app.use((_req, res) => {
+    res.status(404).type("text/plain").send("Not Found");
+  });
+
   if (sentryEnabled) {
     Sentry.setupExpressErrorHandler(app);
   }

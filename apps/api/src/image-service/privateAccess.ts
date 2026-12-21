@@ -1,6 +1,6 @@
 import { ImageAsset } from "../models/ImageAsset.js";
 import { createImageService } from "./imageService.js";
-import { getStorage } from "../storage/index.js";
+import { getStorage, StorageObjectNotFoundError } from "../storage/index.js";
 import type { ImageType } from "./types.js";
 import { parseMediaImageId } from "./refs.js";
 
@@ -9,19 +9,19 @@ export type PrivateViewer = {
   role: string;
 };
 
-/**
- * Resuelve URL firmada de lectura para un ImageAsset PRIVATE.
- * - identity_verification: solo admin
- * - claim_evidence / report_evidence: admin u owner
- * Nunca URL pública permanente.
- */
-export async function resolveAuthorizedPrivateRead(opts: {
+type AuthorizedPrivateDoc =
+  | {
+      ok: true;
+      storageKey: string;
+      contentType?: string;
+      imageType: ImageType;
+    }
+  | { ok: false; status: number; error: string };
+
+async function authorizePrivateAsset(opts: {
   imageIdOrRef: string;
   viewer: PrivateViewer;
-}): Promise<
-  | { ok: true; url: string; contentType?: string; imageType: ImageType }
-  | { ok: false; status: number; error: string }
-> {
+}): Promise<AuthorizedPrivateDoc> {
   const imageId =
     parseMediaImageId(opts.imageIdOrRef) ?? opts.imageIdOrRef.trim();
   if (!/^[a-zA-Z0-9_-]{8,128}$/.test(imageId)) {
@@ -38,7 +38,6 @@ export async function resolveAuthorizedPrivateRead(opts: {
   const isOwner = doc.ownerId === opts.viewer.id;
 
   if (imageType === "identity_verification") {
-    // SENSITIVE: conocer el imageId no alcanza; solo admin.
     if (!isAdmin) {
       return { ok: false, status: 403, error: "Sin permiso" };
     }
@@ -50,26 +49,82 @@ export async function resolveAuthorizedPrivateRead(opts: {
     return { ok: false, status: 404, error: "Archivo no encontrado" };
   }
 
+  return {
+    ok: true,
+    storageKey: doc.storageKey,
+    contentType: doc.contentType ?? undefined,
+    imageType,
+  };
+}
+
+export async function resolveAuthorizedPrivateRead(opts: {
+  imageIdOrRef: string;
+  viewer: PrivateViewer;
+}): Promise<
+  | {
+      ok: true;
+      url: string;
+      storageKey: string;
+      contentType?: string;
+      imageType: ImageType;
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const authorized = await authorizePrivateAsset(opts);
+  if (!authorized.ok) {
+    return authorized;
+  }
+
   try {
     const images = createImageService(getStorage());
-    const resolved = await images.resolveReadUrl(imageType, doc.storageKey, {
-      preferPublicUrl: false,
-    });
+    const resolved = await images.resolveReadUrl(
+      authorized.imageType,
+      authorized.storageKey,
+      { preferPublicUrl: false }
+    );
     return {
       ok: true,
       url: resolved.url,
-      contentType: doc.contentType ?? undefined,
-      imageType,
+      storageKey: authorized.storageKey,
+      contentType: authorized.contentType,
+      imageType: authorized.imageType,
     };
   } catch {
     return { ok: false, status: 502, error: "No se pudo resolver el archivo" };
   }
 }
 
-/** True si el string parece un imageId managed (no filename de disco legacy). */
+export async function loadAuthorizedPrivateFile(opts: {
+  imageIdOrRef: string;
+  viewer: PrivateViewer;
+}): Promise<
+  | { ok: true; body: Buffer; contentType: string; imageType: ImageType }
+  | { ok: false; status: number; error: string }
+> {
+  const authorized = await authorizePrivateAsset(opts);
+  if (!authorized.ok) {
+    return authorized;
+  }
+
+  try {
+    const obj = await getStorage().getObject(authorized.storageKey);
+    return {
+      ok: true,
+      body: obj.body,
+      contentType:
+        obj.contentType || authorized.contentType || "application/octet-stream",
+      imageType: authorized.imageType,
+    };
+  } catch (err) {
+    if (err instanceof StorageObjectNotFoundError) {
+      return { ok: false, status: 404, error: "Archivo no disponible" };
+    }
+    return { ok: false, status: 502, error: "No se pudo leer el archivo" };
+  }
+}
+
 export function looksLikeManagedImageId(value: string | null | undefined): boolean {
   if (!value) return false;
   if (parseMediaImageId(value)) return true;
-  // createImageId = 32 hex
   return /^[a-f0-9]{32}$/i.test(value.trim());
 }

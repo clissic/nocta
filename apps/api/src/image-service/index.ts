@@ -67,6 +67,7 @@ export {
 } from "./uploadBridge.js";
 export {
   resolveAuthorizedPrivateRead,
+  loadAuthorizedPrivateFile,
   looksLikeManagedImageId,
 } from "./privateAccess.js";
 export {

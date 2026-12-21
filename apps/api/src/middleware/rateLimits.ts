@@ -11,6 +11,17 @@ function limitsOff() {
   );
 }
 
+export function getClientIp(req: Request): string {
+  const cfIp = req.headers["cf-connecting-ip"];
+  if (typeof cfIp === "string" && cfIp.trim()) {
+    return cfIp.trim();
+  }
+  if (typeof req.ip === "string" && req.ip.trim()) {
+    return req.ip.trim();
+  }
+  return req.socket?.remoteAddress || "unknown";
+}
+
 function userIdFromAuth(req: Request): string | null {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
@@ -29,6 +40,11 @@ function isPremiumWebhook(req: Request) {
   return req.method === "POST" && path.endsWith("/premium/webhook");
 }
 
+function isHealthCheck(req: Request) {
+  const path = (req.originalUrl || req.url || "").split("?")[0];
+  return req.method === "GET" && (path === "/health" || path === "/api/health");
+}
+
 function createLimiter(options: {
   windowMs: number;
   limit: number;
@@ -44,44 +60,44 @@ function createLimiter(options: {
       res.status(429).json({ error: TOO_MANY });
     },
     skip: (req) => limitsOff() || Boolean(options.skip?.(req)),
-    ...(options.keyGenerator ? { keyGenerator: options.keyGenerator } : {}),
+    keyGenerator: options.keyGenerator ?? ((req) => `ip:${getClientIp(req)}`),
   });
 }
 
 const MIN = 60_000;
 
-/** POST /api/auth/login — 10 cada 15 min, por IP. */
+export const globalApiIpLimiter = createLimiter({
+  windowMs: MIN,
+  limit: 100,
+  skip: (req) => isHealthCheck(req) || isPremiumWebhook(req),
+});
+
 export const loginIpLimiter = createLimiter({
   windowMs: 15 * MIN,
   limit: 10,
 });
 
-/** POST /api/auth/register — 5 por hora, por IP. */
 export const registerIpLimiter = createLimiter({
   windowMs: 60 * MIN,
   limit: 5,
 });
 
-/** Reenvío de código y “olvidé mi contraseña” — 5 cada 15 min, por IP. */
 export const authEmailIpLimiter = createLimiter({
   windowMs: 15 * MIN,
   limit: 5,
 });
 
-/** Arranque de OAuth — 20 cada 15 min, por IP. */
 export const oauthStartIpLimiter = createLimiter({
   windowMs: 15 * MIN,
   limit: 20,
 });
 
-/** Lecturas públicas de Espacios, ciudades y anuncios — 300/min, por IP. */
 export const publicReadLimiter = createLimiter({
   windowMs: MIN,
   limit: 300,
   skip: (req) => req.method !== "GET" && req.method !== "HEAD",
 });
 
-/** API con sesión — 120/min, por usuario. Sin JWT no cuenta. */
 export const authedUserLimiter = createLimiter({
   windowMs: MIN,
   limit: 120,
@@ -89,28 +105,24 @@ export const authedUserLimiter = createLimiter({
   keyGenerator: (req) => `user:${userIdFromAuth(req)}`,
 });
 
-/** POST /api/discover/swipe — 40/min, por usuario. */
 export const swipeLimiter = createLimiter({
   windowMs: MIN,
   limit: 40,
   keyGenerator: (req) => `user:${userIdFromAuth(req) ?? "anon"}`,
 });
 
-/** POST /api/matches/:id/messages — 30/min, por usuario. */
 export const messageLimiter = createLimiter({
   windowMs: MIN,
   limit: 30,
   keyGenerator: (req) => `user:${userIdFromAuth(req) ?? "anon"}`,
 });
 
-/** POST /api/premium/checkout — 5 cada 10 min, por usuario. */
 export const checkoutLimiter = createLimiter({
   windowMs: 10 * MIN,
   limit: 5,
   keyGenerator: (req) => `user:${userIdFromAuth(req) ?? "anon"}`,
 });
 
-/** POST /api/me/push-token — 10/min, por usuario. */
 export const pushTokenLimiter = createLimiter({
   windowMs: MIN,
   limit: 10,

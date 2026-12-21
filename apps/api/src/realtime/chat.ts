@@ -45,7 +45,7 @@ async function canJoinMatch(matchId: string, userId: string) {
 export function attachChatRealtime(server: HttpServer) {
   io = new Server(server, {
     path: "/socket.io",
-    cors: { origin: true, credentials: true },
+    cors: { origin: config.clientOrigin, credentials: true },
   });
 
   io.use((socket, next) => {

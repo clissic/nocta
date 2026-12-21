@@ -2,7 +2,6 @@ import { Router } from "express";
 import { z } from "zod";
 import { REPORT_REASONS } from "@nocta/shared";
 import { requireAuth, type AuthedRequest } from "../middleware/auth.js";
-import { optionalAuth } from "../middleware/optionalAuth.js";
 import { requireVerified } from "../middleware/gates.js";
 import { User } from "../models/User.js";
 import { Follow } from "../models/Follow.js";
@@ -199,7 +198,7 @@ router.delete("/:id/follow", requireAuth, async (req: AuthedRequest, res) => {
   });
 });
 
-router.get("/:id/followers", optionalAuth, async (req: AuthedRequest, res) => {
+router.get("/:id/followers", requireAuth, async (req: AuthedRequest, res) => {
   const id = paramId(req.params.id);
   const target = await loadPublicUser(id);
   if (!target) {
@@ -241,7 +240,7 @@ router.get("/:id/followers", optionalAuth, async (req: AuthedRequest, res) => {
   return res.json({ users: list, followersCount: target.followersCount ?? 0 });
 });
 
-router.get("/:id/venues", optionalAuth, async (req: AuthedRequest, res) => {
+router.get("/:id/venues", requireAuth, async (req: AuthedRequest, res) => {
   const id = paramId(req.params.id);
   const user = await loadPublicUser(id);
   if (!user) {
@@ -265,7 +264,7 @@ router.get("/:id/venues", optionalAuth, async (req: AuthedRequest, res) => {
   });
 });
 
-router.get("/:id/following", optionalAuth, async (req: AuthedRequest, res) => {
+router.get("/:id/following", requireAuth, async (req: AuthedRequest, res) => {
   const id = paramId(req.params.id);
   const target = await loadPublicUser(id);
   if (!target) {

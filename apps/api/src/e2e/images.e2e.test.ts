@@ -143,7 +143,7 @@ describe("E2E Image Service — Fase 10", () => {
       const stable = refreshed!.photos[0]!;
       const firstId = await assertManagedFromStableRef(stable, ctx);
 
-      const get = await api(`/api/venues/${venue._id}`);
+      const get = await api(`/api/venues/${venue._id}`, { token });
       assert.equal(get.res.status, 200);
       const publicPhotos = (get.json as { venue: { photos: string[] } }).venue
         .photos;
@@ -198,7 +198,7 @@ describe("E2E Image Service — Fase 10", () => {
       const dbNews = await VenueNews.findById(news.id);
       const firstId = await assertManagedFromStableRef(dbNews!.photos[0]!, ctx);
 
-      const list = await api(`/api/venues/${venue._id}/news`);
+      const list = await api(`/api/venues/${venue._id}/news`, { token });
       assert.equal(list.res.status, 200);
       const items = (list.json as { news: Array<{ photos: string[] }> }).news;
       assert.ok(items.some((n) => n.photos?.[0]?.startsWith("https://")));
@@ -267,7 +267,7 @@ describe("E2E Image Service — Fase 10", () => {
       const db = await VenueReview.findById(review.id);
       await assertManagedFromStableRef(db!.photos[0]!, ctx);
 
-      const list = await api(`/api/venues/${venue._id}/reviews`);
+      const list = await api(`/api/venues/${venue._id}/reviews`, { token: reviewer.token });
       assert.equal(list.res.status, 200);
 
       const del = await api(`/api/venues/${venue._id}/reviews/${review.id}`, {
@@ -357,10 +357,9 @@ describe("E2E Image Service — Fase 10", () => {
         `/api/admin/identity-verifications/${user.user._id}/files/documentFront`,
         { token: admin.token }
       );
-      assert.equal(adminAccess.res.status, 302);
-      const loc = adminAccess.res.headers.get("location");
-      assert.ok(loc && loc.length > 8, `location admin: ${loc}`);
-      // memory driver → memory://signed/…; railway → https://…
+      assert.equal(adminAccess.res.status, 200);
+      assert.equal(adminAccess.res.headers.get("cache-control"), "private, no-store");
+      assert.ok(adminAccess.raw.length > 0);
 
       record(flow, "PASS");
     } catch (err) {
@@ -576,7 +575,7 @@ describe("E2E Image Service — Fase 10", () => {
         method: "POST",
         body: unauthForm,
       });
-      assert.equal(unauth.res.status, 401);
+      assert.equal(unauth.res.status, 404);
 
       const mediaTraversal = await api("/api/media/../etc/passwd");
       assert.ok([400, 404].includes(mediaTraversal.res.status));
