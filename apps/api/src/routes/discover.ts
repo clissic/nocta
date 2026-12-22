@@ -32,6 +32,10 @@ import { areBlocked } from "../utils/follows.js";
 import { moderationVisibleUserFilter } from "../utils/moderation.js";
 import { isPremiumActive, isBoostActive, consumeHeartshot, refundHeartshot } from "../utils/premium.js";
 import {
+  canUseRogueMode,
+  serializeNotableBadgePublic,
+} from "../utils/notableBadge.js";
+import {
   buildBlurredTeaserFromPhotoRef,
   buildLikeTeaserUrl,
   verifyLikeTeaserSig,
@@ -138,10 +142,17 @@ type DiscoverCardUser = {
   _id: { toString(): string };
   profile?: InstanceType<typeof User>["profile"];
   identityVerification?: { status?: string } | null;
+  notableBadge?: {
+    status?: string | null;
+    category?: string | null;
+  } | null;
+  premium?: boolean | null;
+  premiumExpiresAt?: Date | null;
+  rogueMode?: boolean | null;
 };
 
 const DISCOVER_USER_SELECT =
-  "profile identityVerification boostExpiresAt premium premiumExpiresAt profileComplete rogueMode";
+  "profile identityVerification notableBadge boostExpiresAt premium premiumExpiresAt profileComplete rogueMode";
 
 async function serializeCard(
   u: DiscoverCardUser,
@@ -191,6 +202,7 @@ async function serializeCard(
     identityVerified:
       (u.identityVerification as { status?: string } | null | undefined)
         ?.status === "approved",
+    notableBadge: serializeNotableBadgePublic(u),
   };
 }
 
@@ -292,7 +304,7 @@ router.get("/feed", async (req: AuthedRequest, res) => {
     .lean();
 
   const rogueCandidates = users.filter(
-    (u) => Boolean(u.rogueMode) && isPremiumActive(u)
+    (u) => Boolean(u.rogueMode) && canUseRogueMode(u)
   );
   let visibleDespiteRogue = new Set<string>();
   if (rogueCandidates.length > 0) {
@@ -318,7 +330,7 @@ router.get("/feed", async (req: AuthedRequest, res) => {
     .filter((u) => u.profile)
     .filter((u) => {
       if (focusedUserId === u._id.toString()) return true;
-      if (Boolean(u.rogueMode) && isPremiumActive(u)) {
+      if (Boolean(u.rogueMode) && canUseRogueMode(u)) {
         return visibleDespiteRogue.has(u._id.toString());
       }
       return true;

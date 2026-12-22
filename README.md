@@ -484,6 +484,11 @@ curl -I "https://<cdn>/<public/.../medium.webp>"   # Cache-Control immutable
 | `POST` | `/api/profile/photos` | upload público + rate limit |
 | `DELETE` | `/api/profile/photos/:index` | delete + rate limit |
 | `POST` | `/api/me/identity-verification` | SENSITIVE + rate limit |
+| `POST` | `/api/me/notable-badge/request` | Solicitud de badge notable + código `NOCTA-XXXXXX` (48 h); rate limit |
+| `POST` | `/api/me/notable-badge/regenerate-code` | Regenera código solo si venció; rate limit |
+| `GET` | `/api/admin/notable-badges` | Cola admin (pendientes / aprobados / rechazados / revocados) |
+| `POST` | `/api/admin/notable-badges/grant` | Otorga badge directo (incluye categoría `admin`) |
+| `POST` | `/api/admin/notable-badges/:userId/approve` · `reject` · `revoke` | Revisar solicitud o revocar badge activo |
 | `GET` | `/api/media/:id` | solo public → 302 Storage (fallback) |
 | Admin | download identity/claims | URL firmada `no-store` |
 
@@ -869,7 +874,7 @@ Reglas Cursor: `.cursor/rules/nocta.mdc`, `wordmark-nocta.mdc`, `toasts.mdc`, `e
 | `/profile/promos` | Mis promos + QR |
 | `/profile/venue-request` | Pestañas Registrar/Reclamar: el alta **no** pide portada (la publica el admin); sugerencia u Organizador con comprobantes; reclamación sin cambios |
 | `/admin/overview` | Resumen con pestañas (Usuarios, Espacios, Solicitudes, Transacciones, Ciudades): KPIs + gráficas de 12 meses |
-| `/admin/requests` · `/admin/venues` · `/admin/content` · `/admin/cities` · `/admin/verifications` | Listas con acordeón **Filtros** + paginación |
+| `/admin/requests` · `/admin/venues` · `/admin/content` · `/admin/cities` · `/admin/verifications` · `/admin/notable-badges` | Listas con acordeón **Filtros** + paginación. Badges notables (Influencer/DJ/etc.) separados de verificación de identidad; Influencer recibe 2 meses de plan 2 A.M. (sin downgrade ni doble otorgamiento) y Modo pícaro permanente mientras el badge esté activo |
 | `/admin/users` | Usuarios y administradores; filtros (búsqueda + rol) en acordeón; modal para editar cuenta/perfil |
 | `/admin/reports` | Denuncias paginadas con filtros en acordeón; fichas y modal Acciones |
 | `/admin/transactions` | Premium / promos en filtros; tarjetas paginadas |
@@ -1112,7 +1117,7 @@ $env:EAS_NO_VCS=1; npx eas-cli build -p android --profile development
 | **Espacios** | Listado full-bleed de la ciudad Teleport si está activa, o de la ciudad del catálogo más cercana al GPS (`POST /api/cities/nearest`). Sin permiso de ubicación no se listan Espacios. Punto rojo con pulso en “Publicado” / “Ahora”. **Detalle** parity web mobile: hero, follow, trust, reseñas, promos/noticias, publicar presencia (presets en una fila, mismo ancho), mapa CARTO al final |
 | **Discover** | Swipe RNGH + Reanimated. Botones como la web: pass rojo, like lima, Heartshot violeta, rewind y seguir. Header: Boost (pulso si está ON) y píldora roja para dejar de publicar. Cada foto muestra el dato de perfil (busca, sobre mí, gustos, altura, trabajo, vive en, orientación e idiomas, zodíaco, estilo de vida, redes). El perfil ampliado repite la ficha completa: vive en, orientación, zodíaco, estudios, mascotas, bebidas, fitness, trabajo e idiomas, y permite bloquear o denunciar. Like de un anuncio abre su landing (imagen, copy y CTA). Clone: “Elegí un Espacio” con tarjetas. Sin más perfiles: “Deck completo”. Sin presencia: portada con órbitas |
 | **Likes / Matches** | Grid de likes + gate Premium; matches + chat. El hilo carga el historial por REST y recibe cada mensaje nuevo por Socket.IO; si el socket no conecta, vuelve a consultar cada 8 s. El ícono Matches muestra cuántos chats tienen mensajes sin leer; cada fila, el badge de mensajes sin leer antes del menú. Chat de texto (para coordinar): header con avatar/venue, separadores de día, burbujas con hora, composer con ícono enviar |
-| **Perfil** | Hero + galería 3×3; **Visible en** en una sola frase con los Espacios activos; acordeón Mis reseñas; Mis promos abre los QR; **Mis espacios** abre la gestión (ficha, noticias y promos); **Registrar espacio** abre el alta o la reclamación con mapa; acciones (settings, solicitudes, editar, cerrar sesión); email al final; Eliminar cuenta, bloqueados y Mis denuncias en Configuración; follows / conexiones; Notificaciones; Premium |
+| **Perfil** | Hero + galería 3×3; **Visible en** en una sola frase con los Espacios activos; acordeón Mis reseñas; Mis promos abre los QR; **Mis espacios** abre la gestión (ficha, noticias y promos); **Registrar espacio** abre el alta o la reclamación con mapa; acciones (settings, solicitudes, editar, cerrar sesión); email al final; Eliminar cuenta, bloqueados, verificación de identidad y **badge notable** (código único) en Configuración; follows / conexiones; Notificaciones; Premium. El badge notable se muestra aparte del tilde de identidad |
 | **Premium** | Sin plan: marketing (órbita 2/4/6 AM). Con plan: dashboard (hero, stats, beneficios, pausar/cancelar, historial). Sheet de planes + periodos + checkout MP (`expo-web-browser`). El “Desde …/mes” de las tarjetas y de Planazos es el periodo más barato (hoy, el anual ÷ 12) y aclara el periodo |
 | **Stack** | `VenueDetail`, `Chat`, `Notifications` (listado como la web: tarjeta, ícono, nombre en lima, hora, paginación), `Premium` (`planId?` desde settings), `Terms`, `MyPromos`, `UserReport`, `Ad` (`adId`), `ReportResolution` (`reportId`), `VenueRequest` (registrar o reclamar un Espacio, con mapa), `VenueManage` y `VenueEdit` (organizador: ficha, noticias y promos) |
 

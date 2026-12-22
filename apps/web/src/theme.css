@@ -6615,6 +6615,26 @@ a.profile-gallery-placeholder {
   line-height: 1;
 }
 
+.notable-badge-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  color: #e8c36a;
+  font-size: 0.72em;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.notable-badge-mark-label {
+  font-family: var(--nocta-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  font-size: 0.95em;
+}
+
 .profile-status {
   display: flex;
   align-items: flex-start;
@@ -6981,6 +7001,19 @@ a.profile-gallery-placeholder {
   margin-top: 0.35rem;
   padding-top: 1rem;
   border-top: 1px solid var(--bs-border-color);
+}
+
+.profile-settings-notable-code {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.profile-settings-notable-code code {
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  color: var(--bs-primary);
 }
 
 .profile-settings-verification-copy {

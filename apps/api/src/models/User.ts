@@ -8,6 +8,10 @@ import {
   LANGUAGES,
   LOOKING_FOR,
   MAX_PHOTOS,
+  NOTABLE_BADGE_CATEGORIES,
+  NOTABLE_BADGE_PLATFORMS,
+  NOTABLE_BADGE_PROOF_METHODS,
+  NOTABLE_BADGE_STATUSES,
   OAUTH_PROVIDERS,
   PETS,
   PREMIUM_PERIOD_MONTHS,
@@ -230,6 +234,35 @@ const userSchema = new Schema(
       ),
       default: () => ({ status: "none" }),
     },
+    notableBadge: {
+      type: new Schema(
+        {
+          status: {
+            type: String,
+            enum: NOTABLE_BADGE_STATUSES,
+            default: "none",
+          },
+          category: { type: String, enum: NOTABLE_BADGE_CATEGORIES },
+          platform: { type: String, enum: NOTABLE_BADGE_PLATFORMS },
+          handle: { type: String, trim: true, maxlength: 80 },
+          proofMethod: { type: String, enum: NOTABLE_BADGE_PROOF_METHODS },
+          verificationCode: { type: String, trim: true, maxlength: 32 },
+          codeExpiresAt: { type: Date },
+          codeGeneratedAt: { type: Date },
+          submittedAt: { type: Date },
+          reviewedAt: { type: Date },
+          reviewedById: { type: Schema.Types.ObjectId, ref: "User" },
+          rejectionReason: { type: String, trim: true, maxlength: 1000 },
+          revokeReason: { type: String, trim: true, maxlength: 1000 },
+          revokedAt: { type: Date },
+          influencerWelcomeGranted: { type: Boolean, default: false },
+          approvedName: { type: String, trim: true, maxlength: 60 },
+          approvedPhotos: { type: [String], default: undefined },
+        },
+        { _id: false }
+      ),
+      default: () => ({ status: "none" }),
+    },
   },
   { timestamps: true }
 );
@@ -237,6 +270,7 @@ const userSchema = new Schema(
 userSchema.index({ "oauthAccounts.provider": 1, "oauthAccounts.providerUserId": 1 });
 userSchema.index({ moderationStatus: 1, suspendedUntil: 1 });
 userSchema.index({ "identityVerification.status": 1, "identityVerification.submittedAt": -1 });
+userSchema.index({ "notableBadge.status": 1, "notableBadge.submittedAt": -1 });
 
 export type UserDocument = HydratedDocument<InferSchemaType<typeof userSchema>>;
 

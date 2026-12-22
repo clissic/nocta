@@ -40,6 +40,20 @@ import {
   isAllowedPhotoRef,
   removePhotoRef,
 } from "../image-service/index.js";
+import { enforceNotableBadgeProfileIntegrity } from "../utils/notableBadge.js";
+import { createNotification } from "../utils/notify.js";
+
+async function notifyNotableBadgeRevoked(userId: string, reason: string) {
+  await createNotification({
+    userId,
+    type: "notable_badge_revoked",
+    title: "Badge notable revocado",
+    body: reason,
+    href: "/profile",
+    data: { reason },
+    dedupeKey: `notable_badge_revoked:${userId}:${Date.now()}`,
+  });
+}
 
 const router = Router();
 
@@ -195,6 +209,12 @@ router.put("/", requireAuth, async (req: AuthedRequest, res) => {
   } as typeof user.profile;
   user.markModified("profile");
   user.profileComplete = nextPhotos.length >= MIN_PHOTOS;
+  if (enforceNotableBadgeProfileIntegrity(user)) {
+    await notifyNotableBadgeRevoked(
+      user._id.toString(),
+      "Se revocó el badge porque cambió el nombre o todas las fotos del perfil"
+    );
+  }
   await user.save();
 
   return res.json({ user: await serializeUser(user) });
@@ -346,6 +366,12 @@ router.delete(
     const [removed] = photos.splice(index, 1);
     if (removed) await removePhotoRef(removed);
     user.profile!.photos = photos;
+    if (enforceNotableBadgeProfileIntegrity(user)) {
+      await notifyNotableBadgeRevoked(
+        user._id.toString(),
+        "Se revocó el badge porque cambió el nombre o todas las fotos del perfil"
+      );
+    }
     await user.save();
     return res.json({ user: await serializeUser(user) });
   }

@@ -331,6 +331,15 @@ export function ProfileScreen() {
                       color={colors.primary}
                     />
                   ) : null}
+                  {user.notableBadge?.status === "approved" &&
+                  user.notableBadge.label ? (
+                    <View style={styles.notableBadge}>
+                      <Ionicons name="ribbon" size={16} color="#e8c36a" />
+                      <Text style={styles.notableBadgeText}>
+                        {user.notableBadge.label}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
                 {meta ? <Text style={styles.meta}>{meta}</Text> : null}
               </View>
@@ -1070,6 +1079,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     flexWrap: "wrap",
+  },
+  notableBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  notableBadgeText: {
+    color: "#e8c36a",
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
   },
   name: {
     color: "#fff",

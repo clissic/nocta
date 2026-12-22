@@ -128,3 +128,9 @@ export const pushTokenLimiter = createLimiter({
   limit: 10,
   keyGenerator: (req) => `user:${userIdFromAuth(req) ?? "anon"}`,
 });
+
+export const notableBadgeCodeLimiter = createLimiter({
+  windowMs: 60 * MIN,
+  limit: 5,
+  keyGenerator: (req) => `user:${userIdFromAuth(req) ?? "anon"}`,
+});

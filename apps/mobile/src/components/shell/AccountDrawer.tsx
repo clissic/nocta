@@ -289,6 +289,15 @@ export function AccountDrawer({ visible, onClose }: Props) {
                         accessibilityLabel="Cuenta verificada"
                       />
                     ) : null}
+                    {user.notableBadge?.status === "approved" &&
+                    user.notableBadge.label ? (
+                      <View style={styles.notableBadge}>
+                        <Ionicons name="ribbon" size={14} color="#e8c36a" />
+                        <Text style={styles.notableBadgeText}>
+                          {user.notableBadge.label}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                   <View style={styles.planRow}>
                     <Text style={styles.planLabel}>Plan</Text>
@@ -623,7 +632,13 @@ const styles = StyleSheet.create({
   },
   avatarImg: { width: 56, height: 56 },
   identity: { flex: 1, minWidth: 0, gap: 6 },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  notableBadge: { flexDirection: "row", alignItems: "center", gap: 4 },
+  notableBadgeText: {
+    color: "#e8c36a",
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 12,
+  },
   name: {
     flexShrink: 1,
     color: colors.text,

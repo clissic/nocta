@@ -1,7 +1,13 @@
 import { Router } from "express";
 import { z } from "zod";
-import { MY_REVIEWS_PAGE_SIZE } from "@nocta/shared";
+import {
+  MY_REVIEWS_PAGE_SIZE,
+  NOTABLE_BADGE_PLATFORMS,
+  NOTABLE_BADGE_PROOF_METHODS,
+  NOTABLE_BADGE_REQUESTABLE_CATEGORIES,
+} from "@nocta/shared";
 import { requireAuth, type AuthedRequest } from "../middleware/auth.js";
+import { notableBadgeCodeLimiter } from "../middleware/rateLimits.js";
 import { resolveNearestAppCity } from "../utils/appCities.js";
 import { User } from "../models/User.js";
 import { Follow } from "../models/Follow.js";
@@ -27,6 +33,14 @@ import { Block } from "../models/Block.js";
 import { Report } from "../models/Report.js";
 import { isObjectId, paramId } from "../utils/ids.js";
 import { isPremiumActive } from "../utils/premium.js";
+import {
+  canUseRogueMode,
+  generateNotableBadgeCode,
+  getNotableBadge,
+  isNotableBadgeCodeExpired,
+  normalizeNotableHandle,
+  notableBadgeCodeExpiry,
+} from "../utils/notableBadge.js";
 import { endActivePresences } from "../utils/presence.js";
 import {
   collectIdentityVerificationFiles,
@@ -76,9 +90,9 @@ router.patch("/settings", requireAuth, async (req: AuthedRequest, res) => {
     return res.status(400).json({ error: "Datos inválidos" });
   }
 
-  if (parsed.data.rogueMode !== undefined && !isPremiumActive(req.user!)) {
+  if (parsed.data.rogueMode !== undefined && !canUseRogueMode(req.user!)) {
     return res.status(403).json({
-      error: "El modo pícaro es exclusivo de Nocta Premium",
+      error: "El modo pícaro es exclusivo de Nocta Premium o Influencer",
       code: "PREMIUM_REQUIRED",
     });
   }
@@ -962,6 +976,109 @@ router.delete("/account", requireAuth, async (req: AuthedRequest, res) => {
     user: await serializeUser(updated),
   });
 });
+
+const notableBadgeRequestSchema = z.object({
+  category: z.enum(NOTABLE_BADGE_REQUESTABLE_CATEGORIES),
+  platform: z.enum(NOTABLE_BADGE_PLATFORMS),
+  handle: z.string().trim().min(2).max(80),
+  proofMethod: z.enum(NOTABLE_BADGE_PROOF_METHODS),
+});
+
+router.post(
+  "/notable-badge/request",
+  requireAuth,
+  notableBadgeCodeLimiter,
+  async (req: AuthedRequest, res) => {
+    const parsed = notableBadgeRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Datos inválidos" });
+    }
+
+    const user = await User.findById(req.user!._id);
+    if (!user) {
+      return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+
+    const current = getNotableBadge(user);
+    if (current.status === "approved") {
+      return res.status(409).json({
+        error: "Ya tenés un badge notable aprobado",
+        code: "NOTABLE_BADGE_APPROVED",
+      });
+    }
+    if (
+      current.status === "pending" &&
+      !isNotableBadgeCodeExpired(current)
+    ) {
+      return res.status(409).json({
+        error: "Ya tenés una solicitud pendiente con código vigente",
+        code: "NOTABLE_BADGE_PENDING",
+      });
+    }
+
+    const now = new Date();
+    const code = generateNotableBadgeCode();
+    user.notableBadge = {
+      status: "pending",
+      category: parsed.data.category,
+      platform: parsed.data.platform,
+      handle: normalizeNotableHandle(parsed.data.handle),
+      proofMethod: parsed.data.proofMethod,
+      verificationCode: code,
+      codeGeneratedAt: now,
+      codeExpiresAt: notableBadgeCodeExpiry(now),
+      submittedAt: now,
+      reviewedAt: undefined,
+      reviewedById: undefined,
+      rejectionReason: undefined,
+      revokeReason: undefined,
+      revokedAt: undefined,
+      influencerWelcomeGranted: Boolean(current.influencerWelcomeGranted),
+      approvedName: undefined,
+      approvedPhotos: undefined,
+    } as typeof user.notableBadge;
+    await user.save();
+
+    return res.json({ user: await serializeUser(user) });
+  }
+);
+
+router.post(
+  "/notable-badge/regenerate-code",
+  requireAuth,
+  notableBadgeCodeLimiter,
+  async (req: AuthedRequest, res) => {
+    const user = await User.findById(req.user!._id);
+    if (!user) {
+      return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+
+    const current = getNotableBadge(user);
+    if (current.status !== "pending") {
+      return res.status(409).json({
+        error: "No hay una solicitud pendiente para regenerar el código",
+        code: "NOTABLE_BADGE_NOT_PENDING",
+      });
+    }
+    if (!isNotableBadgeCodeExpired(current)) {
+      return res.status(409).json({
+        error: "Tu código todavía está vigente",
+        code: "NOTABLE_BADGE_CODE_ACTIVE",
+      });
+    }
+
+    const now = new Date();
+    user.notableBadge = {
+      ...current,
+      verificationCode: generateNotableBadgeCode(),
+      codeGeneratedAt: now,
+      codeExpiresAt: notableBadgeCodeExpiry(now),
+    } as typeof user.notableBadge;
+    await user.save();
+
+    return res.json({ user: await serializeUser(user) });
+  }
+);
 
 router.post("/account/restore", requireAuth, async (req: AuthedRequest, res) => {
   const user = req.user!;

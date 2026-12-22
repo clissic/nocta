@@ -29,6 +29,7 @@ import { AdminContentPage } from "./pages/admin/AdminContentPage";
 import { AdminUsersPage } from "./pages/admin/AdminUsersPage";
 import { AdminReportsPage } from "./pages/admin/AdminReportsPage";
 import { AdminVerificationsPage } from "./pages/admin/AdminVerificationsPage";
+import { AdminNotableBadgesPage } from "./pages/admin/AdminNotableBadgesPage";
 import { AdminCitiesPage } from "./pages/admin/AdminCitiesPage";
 import { AdminTransactionsPage } from "./pages/admin/AdminTransactionsPage";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
@@ -173,6 +174,7 @@ export default function App() {
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="reports" element={<AdminReportsPage />} />
           <Route path="verifications" element={<AdminVerificationsPage />} />
+          <Route path="notable-badges" element={<AdminNotableBadgesPage />} />
           <Route path="cities" element={<AdminCitiesPage />} />
           <Route path="transactions" element={<AdminTransactionsPage />} />
           <Route path="audit" element={<AdminAuditPage />} />

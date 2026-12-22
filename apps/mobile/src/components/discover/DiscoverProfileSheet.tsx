@@ -341,6 +341,15 @@ export function DiscoverProfileSheet({
               </View>
             ) : null}
 
+            {card.notableBadge ? (
+              <View style={styles.notableBadge}>
+                <Ionicons name="ribbon" size={16} color="#e8c36a" />
+                <Text style={styles.notableBadgeText}>
+                  {card.notableBadge.label}
+                </Text>
+              </View>
+            ) : null}
+
             <View style={styles.safetyRow}>
               <Pressable
                 onPress={onBlock}
@@ -570,6 +579,17 @@ const styles = StyleSheet.create({
   },
   verifiedText: {
     color: colors.primary,
+    fontFamily: fonts.bodySemiBold,
+    fontSize: 13,
+  },
+  notableBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: spacing.sm,
+  },
+  notableBadgeText: {
+    color: "#e8c36a",
     fontFamily: fonts.bodySemiBold,
     fontSize: 13,
   },

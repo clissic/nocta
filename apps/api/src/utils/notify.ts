@@ -24,9 +24,11 @@ export async function createNotification(input: CreateNotificationInput) {
       dedupeKey: input.dedupeKey,
       readAt: null,
     });
-    void import("./expoPush.js")
-      .then(({ dispatchExpoPush }) => dispatchExpoPush(doc))
-      .catch((err) => console.warn("[push] despacho falló", err));
+    if (process.env.NOCTA_E2E !== "1") {
+      void import("./expoPush.js")
+        .then(({ dispatchExpoPush }) => dispatchExpoPush(doc))
+        .catch((err) => console.warn("[push] despacho falló", err));
+    }
     return doc;
   } catch (err: unknown) {
     if (
