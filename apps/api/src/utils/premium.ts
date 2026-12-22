@@ -13,6 +13,7 @@ import {
 } from "@nocta/shared";
 import type { UserDocument } from "../models/User.js";
 import { User } from "../models/User.js";
+import { hasActiveInfluencerBadge } from "./notableBadge.js";
 import { keepNewestActivePresences } from "./presence.js";
 
 export function isPremiumActive(
@@ -39,7 +40,9 @@ function clearPremiumEntitlements(user: UserDocument) {
   user.premiumCancelAtPeriodEnd = false;
   user.premiumNextPaymentAt = null;
   user.mpPreapprovalId = undefined;
-  user.rogueMode = false;
+  if (!hasActiveInfluencerBadge(user)) {
+    user.rogueMode = false;
+  }
   user.teleportMode = false;
   user.spyMode = false;
   user.teleportCity = undefined;

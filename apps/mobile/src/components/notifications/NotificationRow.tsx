@@ -24,6 +24,9 @@ const ICONS: Record<NotificationType, keyof typeof Ionicons.glyphMap> = {
   followed_presence: "location",
   identity_verification_approved: "checkmark-circle",
   identity_verification_rejected: "person-remove",
+  notable_badge_approved: "ribbon",
+  notable_badge_rejected: "close-circle",
+  notable_badge_revoked: "ban",
 };
 
 function formatTime(iso: string) {

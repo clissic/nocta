@@ -19,6 +19,12 @@ import { refId } from "./ids.js";
 import { resolveShowActivityToFollowers } from "./activityVisibility.js";
 import { getActiveSuspension } from "./moderation.js";
 import { isPremiumActive } from "./premium.js";
+import {
+  canUseRogueMode,
+  isNotableBadgeApproved,
+  serializeNotableBadgePublic,
+  serializeNotableBadgeSelf,
+} from "./notableBadge.js";
 import { config } from "../config.js";
 import {
   resolveDeliveryUrl,
@@ -205,7 +211,8 @@ export async function serializeUser(user: UserDocument) {
       premiumActive && user.premiumNextPaymentAt
         ? user.premiumNextPaymentAt.toISOString()
         : null,
-    rogueMode: Boolean(premiumActive && user.rogueMode),
+    rogueMode: Boolean(canUseRogueMode(user) && user.rogueMode),
+    rogueModeAvailable: canUseRogueMode(user),
     teleportMode: Boolean(premiumActive && user.teleportMode),
     spyMode: Boolean(
       premiumActive && planHasFeature(String(user.premiumPlanId), "spy_mode")
@@ -256,6 +263,8 @@ export async function serializeUser(user: UserDocument) {
         ? verification.submittedAt.toISOString()
         : undefined,
     },
+    notableBadged: isNotableBadgeApproved(user),
+    notableBadge: serializeNotableBadgeSelf(user),
     moderationStatus: suspension ? "suspended" : "active",
     suspension: suspension
       ? {
@@ -316,6 +325,7 @@ export async function serializePublicUser(
     identityVerified:
       (user.identityVerification as { status?: string } | null | undefined)
         ?.status === "approved",
+    notableBadge: serializeNotableBadgePublic(user),
   };
 }
 

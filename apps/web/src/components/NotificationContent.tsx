@@ -22,6 +22,9 @@ const NOTIFICATION_ICONS: Record<NotificationType, string> = {
   followed_presence: "bi-geo-alt-fill",
   identity_verification_approved: "bi-patch-check-fill",
   identity_verification_rejected: "bi-person-x-fill",
+  notable_badge_approved: "bi-award-fill",
+  notable_badge_rejected: "bi-x-circle-fill",
+  notable_badge_revoked: "bi-slash-circle",
 };
 
 function actorName(item: NotificationItem): string | null {

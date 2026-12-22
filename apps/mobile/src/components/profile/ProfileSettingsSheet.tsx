@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
@@ -19,11 +20,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ALL_VENUE_CITIES,
   MAX_IDENTITY_VERIFICATION_FILE_BYTES,
+  NOTABLE_BADGE_CATEGORY_LABELS,
+  NOTABLE_BADGE_PLATFORM_LABELS,
+  NOTABLE_BADGE_PLATFORMS,
+  NOTABLE_BADGE_PROOF_METHOD_LABELS,
+  NOTABLE_BADGE_PROOF_METHODS,
+  NOTABLE_BADGE_REQUESTABLE_CATEGORIES,
   PREMIUM_PLANS,
   REPORT_REASON_LABELS,
   type AuthUser,
   type BlockedUser,
   type MyReportListItem,
+  type NotableBadgeCategory,
+  type NotableBadgePlatform,
+  type NotableBadgeProofMethod,
   type PaginationMeta,
   type PremiumPlanId,
 } from "@nocta/shared";
@@ -174,6 +184,14 @@ export function ProfileSettingsSheet({
   const [documentFront, setDocumentFront] = useState<LocalImage | null>(null);
   const [selfie, setSelfie] = useState<LocalImage | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const [notableCategory, setNotableCategory] =
+    useState<Exclude<NotableBadgeCategory, "admin">>("influencer");
+  const [notablePlatform, setNotablePlatform] =
+    useState<NotableBadgePlatform>("instagram");
+  const [notableHandle, setNotableHandle] = useState("");
+  const [notableProofMethod, setNotableProofMethod] =
+    useState<NotableBadgeProofMethod>("dm");
+  const [notableBusy, setNotableBusy] = useState(false);
 
   const [teleportCountry, setTeleportCountry] = useState<string>(
     user.teleportCity?.country ?? "Uruguay"
@@ -197,6 +215,8 @@ export function ProfileSettingsSheet({
   const [unblockBusyId, setUnblockBusyId] = useState<string | null>(null);
 
   const verificationStatus = user.identityVerification?.status ?? "none";
+  const notableStatus = user.notableBadge?.status ?? "none";
+  const rogueModeAvailable = Boolean(user.rogueModeAvailable);
   const countries = useMemo(() => Object.keys(CITIES_BY_COUNTRY), []);
   const countryCities = CITIES_BY_COUNTRY[teleportCountry] ?? [];
 
@@ -420,12 +440,65 @@ export function ProfileSettingsSheet({
     next: boolean,
     setLocal: (v: boolean) => void
   ) {
-    if (next && !user.premium) {
+    if (key === "rogueMode") {
+      if (next && !rogueModeAvailable) {
+        onOpenPremium();
+        return;
+      }
+    } else if (next && !user.premium) {
       onOpenPremium();
       return;
     }
     setLocal(next);
     void patchSetting(key, next);
+  }
+
+  async function submitNotableBadge() {
+    if (notableHandle.trim().length < 2) {
+      toast.error("Ingresá tu handle de redes");
+      return;
+    }
+    setNotableBusy(true);
+    try {
+      const response = await api<{ user: AuthUser }>(
+        "/api/me/notable-badge/request",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            category: notableCategory,
+            platform: notablePlatform,
+            handle: notableHandle.trim(),
+            proofMethod: notableProofMethod,
+          }),
+        }
+      );
+      onUserUpdated(response.user);
+      toast.success("Solicitud creada. Usá el código para probar tu cuenta.");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "No se pudo solicitar"
+      );
+    } finally {
+      setNotableBusy(false);
+    }
+  }
+
+  async function regenerateNotableCode() {
+    setNotableBusy(true);
+    try {
+      const response = await api<{ user: AuthUser }>(
+        "/api/me/notable-badge/regenerate-code",
+        { method: "POST", body: JSON.stringify({}) }
+      );
+      onUserUpdated(response.user);
+      toast.success("Código regenerado");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "No se pudo regenerar"
+      );
+    } finally {
+      setNotableBusy(false);
+    }
   }
 
   const teleportControls = (
@@ -686,6 +759,163 @@ export function ProfileSettingsSheet({
           </View>
 
           <View style={styles.section}>
+            <Text style={styles.sectionEyebrow}>Badge notable</Text>
+            <Text style={styles.sectionCopy}>
+              Independiente de la verificación de identidad. Pedí un badge con
+              un código único (48 h) y probalo por DM o en tu bio/historia.
+            </Text>
+            {notableStatus === "approved" ? (
+              <View style={styles.verifiedRow}>
+                <Ionicons name="ribbon" size={20} color="#e8c36a" />
+                <Text style={styles.verifiedText}>
+                  Badge activo
+                  {user.notableBadge?.label
+                    ? `: ${user.notableBadge.label}`
+                    : ""}
+                </Text>
+              </View>
+            ) : notableStatus === "pending" ? (
+              <View style={{ gap: spacing.sm }}>
+                <Text style={styles.sectionCopy}>
+                  Solicitud en revisión
+                  {user.notableBadge?.label
+                    ? ` · ${user.notableBadge.label}`
+                    : ""}
+                  .
+                </Text>
+                {user.notableBadge?.verificationCode ? (
+                  <Text style={styles.notableCode}>
+                    {user.notableBadge.verificationCode}
+                  </Text>
+                ) : null}
+                {user.notableBadge?.codeExpired ? (
+                  <Pressable
+                    disabled={notableBusy}
+                    onPress={() => void regenerateNotableCode()}
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      (notableBusy || pressed) && {
+                        opacity: notableBusy ? 0.55 : 0.9,
+                      },
+                    ]}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {notableBusy ? "Regenerando…" : "Regenerar código"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.verifyForm}>
+                {notableStatus === "rejected" &&
+                user.notableBadge?.rejectionReason ? (
+                  <Text style={styles.rejectText}>
+                    No aprobado: {user.notableBadge.rejectionReason}
+                  </Text>
+                ) : null}
+                {notableStatus === "revoked" &&
+                user.notableBadge?.revokeReason ? (
+                  <Text style={styles.rejectText}>
+                    Revocado: {user.notableBadge.revokeReason}
+                  </Text>
+                ) : null}
+                <Text style={styles.hint}>Categoría</Text>
+                <View style={styles.chipRow}>
+                  {NOTABLE_BADGE_REQUESTABLE_CATEGORIES.map((category) => (
+                    <Pressable
+                      key={category}
+                      onPress={() => setNotableCategory(category)}
+                      style={[
+                        styles.chip,
+                        notableCategory === category && styles.chipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          notableCategory === category && styles.chipTextActive,
+                        ]}
+                      >
+                        {NOTABLE_BADGE_CATEGORY_LABELS[category]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.hint}>Plataforma</Text>
+                <View style={styles.chipRow}>
+                  {NOTABLE_BADGE_PLATFORMS.map((platform) => (
+                    <Pressable
+                      key={platform}
+                      onPress={() => setNotablePlatform(platform)}
+                      style={[
+                        styles.chip,
+                        notablePlatform === platform && styles.chipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          notablePlatform === platform && styles.chipTextActive,
+                        ]}
+                      >
+                        {NOTABLE_BADGE_PLATFORM_LABELS[platform]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={styles.hint}>Handle</Text>
+                <TextInput
+                  value={notableHandle}
+                  onChangeText={setNotableHandle}
+                  placeholder="@tuusuario"
+                  placeholderTextColor={colors.textMuted}
+                  editable={!notableBusy}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={styles.notableInput}
+                />
+                <Text style={styles.hint}>Método de prueba</Text>
+                <View style={styles.chipRow}>
+                  {NOTABLE_BADGE_PROOF_METHODS.map((method) => (
+                    <Pressable
+                      key={method}
+                      onPress={() => setNotableProofMethod(method)}
+                      style={[
+                        styles.chip,
+                        notableProofMethod === method && styles.chipActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          notableProofMethod === method &&
+                            styles.chipTextActive,
+                        ]}
+                      >
+                        {NOTABLE_BADGE_PROOF_METHOD_LABELS[method]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Pressable
+                  disabled={notableBusy}
+                  onPress={() => void submitNotableBadge()}
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    (notableBusy || pressed) && {
+                      opacity: notableBusy ? 0.55 : 0.9,
+                    },
+                  ]}
+                >
+                  <Text style={styles.primaryBtnText}>
+                    {notableBusy ? "Solicitando…" : "Solicitar badge"}
+                  </Text>
+                </Pressable>
+              </View>
+            )}
+          </View>
+
+          <View style={styles.section}>
             <Text style={styles.sectionEyebrow}>Privacidad y seguridad</Text>
 
             <SettingsSwitch
@@ -708,8 +938,13 @@ export function ProfileSettingsSheet({
             />
             <SettingsSwitch
               label="Modo pícaro"
-              hint="Solo te ven en Discover las personas a las que les diste like"
-              premium
+              hint={
+                user.notableBadge?.status === "approved" &&
+                user.notableBadge.category === "influencer"
+                  ? "Incluido con tu badge Influencer"
+                  : "Solo te ven en Discover las personas a las que les diste like"
+              }
+              premium={!rogueModeAvailable || Boolean(user.premium)}
               value={rogueMode}
               disabled={busyKey === "rogueMode"}
               onChange={(next) =>
@@ -1271,6 +1506,49 @@ const styles = StyleSheet.create({
     fontFamily: fonts.body,
     fontSize: 12,
     lineHeight: 17,
+  },
+  notableCode: {
+    color: colors.primary,
+    fontFamily: fonts.bodyBold,
+    fontSize: 18,
+    letterSpacing: 1,
+  },
+  chipRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  chip: {
+    borderRadius: radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: colors.elevated,
+  },
+  chipActive: {
+    borderColor: colors.primary,
+    backgroundColor: "rgba(214,255,75,0.12)",
+  },
+  chipText: {
+    color: colors.textMuted,
+    fontFamily: fonts.body,
+    fontSize: 13,
+  },
+  chipTextActive: {
+    color: colors.primary,
+    fontFamily: fonts.bodySemiBold,
+  },
+  notableInput: {
+    minHeight: 44,
+    borderRadius: radii.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.elevated,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: 15,
+    paddingHorizontal: 12,
   },
   primaryBtn: {
     minHeight: 46,

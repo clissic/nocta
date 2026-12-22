@@ -5,6 +5,7 @@ export const ADMIN_NAV = [
   { to: "/admin/overview", label: "Resumen", icon: "bi-speedometer2", end: true },
   { to: "/admin/requests", label: "Solicitudes", icon: "bi-inbox", end: true },
   { to: "/admin/verifications", label: "Verificaciones", icon: "bi-person-vcard", end: true },
+  { to: "/admin/notable-badges", label: "Badges notables", icon: "bi-award", end: true },
   { to: "/admin/cities", label: "Ciudades", icon: "bi-geo", end: true },
   { to: "/admin/venues", label: "Espacios", icon: "bi-geo-alt" },
   { to: "/admin/content", label: "Contenido", icon: "bi-newspaper", end: true },

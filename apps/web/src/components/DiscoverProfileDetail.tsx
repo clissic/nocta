@@ -16,6 +16,7 @@ import {
   useDiscoverDetailPhotoVariant,
 } from "../lib/discoverImages";
 import { OptimizedImage } from "./OptimizedImage";
+import { NotableBadgeMark } from "./NotableBadgeMark";
 import { ProfileExtraSections, ProfileLanguagesSection } from "./ProfileExtraSections";
 
 type DiscoverProfileDetailProps = {
@@ -113,7 +114,14 @@ export function DiscoverProfileDetail({
           <div className="discover-detail-hero-fade" />
           <div className="discover-detail-hero-caption">
             <h2 className="h3 mb-0 text-white">
-              {profile.name}, {age}
+              <span className="d-inline-flex align-items-center gap-2 flex-wrap">
+                <span>
+                  {profile.name}, {age}
+                </span>
+                {card.notableBadge ? (
+                  <NotableBadgeMark badge={card.notableBadge} />
+                ) : null}
+              </span>
             </h2>
             {onCollapse && (
               <button

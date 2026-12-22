@@ -75,7 +75,10 @@ export function notificationNavTarget(
   if (href === "/profile" || href.startsWith("/profile?")) {
     if (
       item.type === "identity_verification_approved" ||
-      item.type === "identity_verification_rejected"
+      item.type === "identity_verification_rejected" ||
+      item.type === "notable_badge_approved" ||
+      item.type === "notable_badge_rejected" ||
+      item.type === "notable_badge_revoked"
     ) {
       return {
         screen: "Main",

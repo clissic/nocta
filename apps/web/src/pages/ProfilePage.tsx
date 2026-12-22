@@ -33,6 +33,7 @@ import { ProfileSettingsModal } from "../components/ProfileSettingsModal";
 import { DeleteAccountModal } from "../components/DeleteAccountModal";
 import { FollowRequestsModal } from "../components/FollowRequestsModal";
 import { ProfileActionButtons } from "../components/ProfileActionButtons";
+import { NotableBadgeMark } from "../components/NotableBadgeMark";
 
 function calcAge(birthDate?: string) {
   if (!birthDate) return null;
@@ -254,6 +255,16 @@ export function ProfilePage() {
                         <span className="visually-hidden">Verificado</span>
                       </span>
                     )}
+                    {user.notableBadge?.status === "approved" &&
+                      user.notableBadge.category &&
+                      user.notableBadge.label && (
+                        <NotableBadgeMark
+                          badge={{
+                            category: user.notableBadge.category,
+                            label: user.notableBadge.label,
+                          }}
+                        />
+                      )}
                   </h1>
                   {(age != null || profile.heightCm) && (
                     <p className="profile-meta mb-0 text-white-50">
@@ -370,6 +381,16 @@ export function ProfilePage() {
                       <span className="visually-hidden">Verificado</span>
                     </span>
                   )}
+                  {user.notableBadge?.status === "approved" &&
+                    user.notableBadge.category &&
+                    user.notableBadge.label && (
+                      <NotableBadgeMark
+                        badge={{
+                          category: user.notableBadge.category,
+                          label: user.notableBadge.label,
+                        }}
+                      />
+                    )}
                 </h1>
                 {(age != null || profile.heightCm) && (
                   <p className="profile-meta mb-0 text-secondary">

@@ -28,6 +28,10 @@ import type {
   VENUE_TYPES,
   WORK_STATUS,
   IDENTITY_VERIFICATION_STATUSES,
+  NOTABLE_BADGE_CATEGORIES,
+  NOTABLE_BADGE_PLATFORMS,
+  NOTABLE_BADGE_PROOF_METHODS,
+  NOTABLE_BADGE_STATUSES,
   NOTIFICATION_TYPES,
 } from "./constants.js";
 
@@ -68,8 +72,38 @@ export type ModerationStatus = "active" | "suspended";
 export type UserRole = "user" | "admin";
 export type IdentityVerificationStatus =
   (typeof IDENTITY_VERIFICATION_STATUSES)[number];
+export type NotableBadgeCategory =
+  (typeof NOTABLE_BADGE_CATEGORIES)[number];
+export type NotableBadgeStatus = (typeof NOTABLE_BADGE_STATUSES)[number];
+export type NotableBadgePlatform =
+  (typeof NOTABLE_BADGE_PLATFORMS)[number];
+export type NotableBadgeProofMethod =
+  (typeof NOTABLE_BADGE_PROOF_METHODS)[number];
 export type PresenceStatus = "active" | "expired" | "revoked";
 export type SwipeDirection = "like" | "pass";
+
+export interface NotableBadgePublic {
+  category: NotableBadgeCategory;
+  label: string;
+}
+
+export interface NotableBadgeSelf {
+  status: NotableBadgeStatus;
+  category?: NotableBadgeCategory;
+  label?: string;
+  platform?: NotableBadgePlatform;
+  handle?: string;
+  proofMethod?: NotableBadgeProofMethod;
+  verificationCode?: string;
+  codeExpiresAt?: string;
+  codeExpired?: boolean;
+  rejectionReason?: string;
+  revokeReason?: string;
+  submittedAt?: string;
+  reviewedAt?: string;
+  socialUrl?: string;
+  influencerWelcomeGranted?: boolean;
+}
 
 export interface ProfileLocation {
   /** País (ej. Uruguay). */
@@ -131,8 +165,10 @@ export interface AuthUser {
   heartshotsRemaining: number;
   /** Fin del Boost activo (ISO), si hay uno en curso. */
   boostExpiresAt?: string | null;
-  /** Modo pícaro: solo te ven quienes te dieron like (requiere Premium). */
+  /** Modo pícaro: solo te ven quienes te dieron like (Premium o Influencer). */
   rogueMode: boolean;
+  /** Puede activar modo pícaro (Premium activo o badge Influencer). */
+  rogueModeAvailable: boolean;
   /** Modo Teleport: explorar Espacios de otra ciudad (requiere Premium). */
   teleportMode: boolean;
   /** Modo espía: siempre activo con plan 6 AM (no se puede desactivar). */
@@ -167,6 +203,10 @@ export interface AuthUser {
     rejectionReason?: string;
     submittedAt?: string;
   };
+  /** Badge notable activo (Influencer, DJ, etc.). Independiente de identidad. */
+  notableBadged: boolean;
+  /** Estado del badge notable (solo “me”). */
+  notableBadge?: NotableBadgeSelf;
   moderationStatus: ModerationStatus;
   suspension?: {
     suspendedAt: string;
@@ -416,6 +456,8 @@ export interface DiscoverCard {
   age: number;
   /** Cuenta con verificación de identidad aprobada. */
   identityVerified?: boolean;
+  /** Badge notable público (si está aprobado). */
+  notableBadge?: NotableBadgePublic;
   /** Viewer ya sigue a esta persona. */
   isFollowing?: boolean;
   /** Viewer tiene una solicitud pendiente hacia esta persona. */
@@ -866,6 +908,32 @@ export interface AdminIdentityVerification {
   rejectionReason?: string;
   hasDocumentFront: boolean;
   hasSelfie: boolean;
+}
+
+/** Solicitud o badge notable (panel admin). */
+export interface AdminNotableBadge {
+  userId: string;
+  email: string;
+  name: string;
+  photo?: string;
+  identityVerified: boolean;
+  status: Exclude<NotableBadgeStatus, "none">;
+  category?: NotableBadgeCategory;
+  categoryLabel?: string;
+  platform?: NotableBadgePlatform;
+  platformLabel?: string;
+  handle?: string;
+  proofMethod?: NotableBadgeProofMethod;
+  proofMethodLabel?: string;
+  verificationCode?: string;
+  codeExpiresAt?: string;
+  codeExpired?: boolean;
+  socialUrl?: string;
+  submittedAt?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
+  revokeReason?: string;
+  influencerWelcomeGranted?: boolean;
 }
 
 /** Ciudad del catálogo de proximidad / Espacios. */

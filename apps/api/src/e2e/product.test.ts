@@ -659,4 +659,230 @@ describe("producto", { concurrency: 1 }, () => {
     assert.equal(evidenceRes.res.headers.get("content-type"), "application/pdf");
     assert.equal(evidenceRes.text, evidenceBytes.toString("utf8"));
   });
+
+  it("notable badge: solicitud, admin, beneficio 2 AM, rogue y anti-suplantación", async () => {
+    const stamp = Date.now();
+    const applicant = await createTestUser({
+      email: `notable-${stamp}@nocta.test`,
+      name: "Notable User",
+    });
+    const admin = await createTestUser({
+      email: `notable-admin-${stamp}@nocta.test`,
+      role: "admin",
+      name: "Notable Admin",
+    });
+
+    const requestRes = await api("/api/me/notable-badge/request", {
+      method: "POST",
+      token: applicant.token,
+      body: JSON.stringify({
+        category: "influencer",
+        platform: "instagram",
+        handle: "nocta_creator",
+        proofMethod: "dm",
+      }),
+    });
+    assert.equal(requestRes.res.status, 200);
+    const requestedUser = as<{
+      user?: {
+        notableBadge?: {
+          status?: string;
+          verificationCode?: string;
+          category?: string;
+        };
+        notableBadged?: boolean;
+      };
+    }>(requestRes.json).user;
+    assert.equal(requestedUser?.notableBadge?.status, "pending");
+    assert.equal(requestedUser?.notableBadge?.category, "influencer");
+    assert.match(
+      String(requestedUser?.notableBadge?.verificationCode ?? ""),
+      /^NOCTA-[A-Z2-9]{6}$/
+    );
+    assert.equal(requestedUser?.notableBadged, false);
+
+    const adminRejectCategory = await api("/api/me/notable-badge/request", {
+      method: "POST",
+      token: applicant.token,
+      body: JSON.stringify({
+        category: "admin",
+        platform: "x",
+        handle: "nocta_admin",
+        proofMethod: "bio",
+      }),
+    });
+    assert.equal(adminRejectCategory.res.status, 400);
+
+    const approveRes = await api(
+      `/api/admin/notable-badges/${applicant.user._id}/approve`,
+      {
+        method: "POST",
+        token: admin.token,
+        body: JSON.stringify({}),
+      }
+    );
+    assert.equal(approveRes.res.status, 200);
+    const approved = as<{
+      user?: {
+        notableBadged?: boolean;
+        notableBadge?: { status?: string; category?: string };
+        premium?: boolean;
+        premiumPlanId?: string;
+        rogueModeAvailable?: boolean;
+      };
+    }>(approveRes.json).user;
+    assert.equal(approved?.notableBadged, true);
+    assert.equal(approved?.notableBadge?.status, "approved");
+    assert.equal(approved?.premium, true);
+    assert.equal(approved?.premiumPlanId, "nocta_2am");
+    assert.equal(approved?.rogueModeAvailable, true);
+
+    const dbAfterApprove = await User.findById(applicant.user._id);
+    assert.equal(
+      (dbAfterApprove?.notableBadge as { influencerWelcomeGranted?: boolean } | undefined)
+        ?.influencerWelcomeGranted,
+      true
+    );
+
+    const rogueRes = await api("/api/me/settings", {
+      method: "PATCH",
+      token: applicant.token,
+      body: JSON.stringify({ rogueMode: true }),
+    });
+    assert.equal(rogueRes.res.status, 200);
+    assert.equal(
+      as<{ user?: { rogueMode?: boolean } }>(rogueRes.json).user?.rogueMode,
+      true
+    );
+
+    await User.findByIdAndUpdate(applicant.user._id, {
+      $set: {
+        premium: false,
+        premiumPlanId: undefined,
+        premiumExpiresAt: null,
+        premiumSubscriptionStatus: "none",
+      },
+    });
+    const rogueWithoutPremium = await api("/api/me/settings", {
+      method: "PATCH",
+      token: applicant.token,
+      body: JSON.stringify({ rogueMode: true }),
+    });
+    assert.equal(rogueWithoutPremium.res.status, 200);
+    assert.equal(
+      as<{ user?: { rogueMode?: boolean; rogueModeAvailable?: boolean } }>(
+        rogueWithoutPremium.json
+      ).user?.rogueModeAvailable,
+      true
+    );
+
+    const reGrant = await api("/api/admin/notable-badges/grant", {
+      method: "POST",
+      token: admin.token,
+      body: JSON.stringify({
+        userId: String(applicant.user._id),
+        category: "influencer",
+        platform: "instagram",
+        handle: "nocta_creator",
+      }),
+    });
+    assert.equal(reGrant.res.status, 200);
+    const reGrantedUser = await User.findById(applicant.user._id);
+    assert.equal(reGrantedUser?.premium, false);
+
+    const higherUser = await createTestUser({
+      email: `notable-6am-${stamp}@nocta.test`,
+      name: "Higher Plan",
+    });
+    await grantPlan(String(higherUser.user._id), "nocta_6am");
+    const beforeGrant = await User.findById(higherUser.user._id);
+    const beforeExpiry = beforeGrant?.premiumExpiresAt?.getTime() ?? 0;
+    const grantHigher = await api("/api/admin/notable-badges/grant", {
+      method: "POST",
+      token: admin.token,
+      body: JSON.stringify({
+        userId: String(higherUser.user._id),
+        category: "influencer",
+      }),
+    });
+    assert.equal(grantHigher.res.status, 200);
+    const afterHigher = await User.findById(higherUser.user._id);
+    assert.equal(afterHigher?.premiumPlanId, "nocta_6am");
+    assert.equal(afterHigher?.premiumExpiresAt?.getTime(), beforeExpiry);
+
+    const djUser = await createTestUser({
+      email: `notable-dj-${stamp}@nocta.test`,
+      name: "DJ User",
+    });
+    await User.findByIdAndUpdate(djUser.user._id, {
+      $set: {
+        "notableBadge.status": "approved",
+        "notableBadge.category": "dj",
+        "notableBadge.approvedName": "DJ User",
+        "notableBadge.approvedPhotos": [],
+      },
+    });
+    const renameRes = await api("/api/profile", {
+      method: "PUT",
+      token: djUser.token,
+      body: JSON.stringify({
+        name: "Otro Nombre",
+        birthDate: "1995-06-15",
+        lookingFor: ["relacion"],
+        photos: [],
+        interests: [],
+        gender: "woman",
+        interestedIn: ["man"],
+        livesIn: { country: "Uruguay", city: "Montevideo" },
+      }),
+    });
+    assert.equal(renameRes.res.status, 200);
+    assert.equal(
+      as<{ user?: { notableBadge?: { status?: string } } }>(renameRes.json).user
+        ?.notableBadge?.status,
+      "revoked"
+    );
+
+    const rejectUser = await createTestUser({
+      email: `notable-reject-${stamp}@nocta.test`,
+      name: "Reject Me",
+    });
+    await api("/api/me/notable-badge/request", {
+      method: "POST",
+      token: rejectUser.token,
+      body: JSON.stringify({
+        category: "artist",
+        platform: "tiktok",
+        handle: "artist_x",
+        proofMethod: "bio",
+      }),
+    });
+    const rejectRes = await api(
+      `/api/admin/notable-badges/${rejectUser.user._id}/reject`,
+      {
+        method: "POST",
+        token: admin.token,
+        body: JSON.stringify({ reason: "No pudimos verificar la cuenta" }),
+      }
+    );
+    assert.equal(rejectRes.res.status, 200);
+    assert.equal(
+      as<{ badge?: { status?: string } }>(rejectRes.json).badge?.status,
+      "rejected"
+    );
+
+    const revokeRes = await api(
+      `/api/admin/notable-badges/${higherUser.user._id}/revoke`,
+      {
+        method: "POST",
+        token: admin.token,
+        body: JSON.stringify({ reason: "Revocación de prueba admin" }),
+      }
+    );
+    assert.equal(revokeRes.res.status, 200);
+    assert.equal(
+      as<{ badge?: { status?: string } }>(revokeRes.json).badge?.status,
+      "revoked"
+    );
+  });
 });

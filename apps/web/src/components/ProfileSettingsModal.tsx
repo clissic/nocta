@@ -1,8 +1,17 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   MAX_IDENTITY_VERIFICATION_FILE_BYTES,
+  NOTABLE_BADGE_PLATFORM_LABELS,
+  NOTABLE_BADGE_PLATFORMS,
+  NOTABLE_BADGE_PROOF_METHOD_LABELS,
+  NOTABLE_BADGE_PROOF_METHODS,
+  NOTABLE_BADGE_REQUESTABLE_CATEGORIES,
+  NOTABLE_BADGE_CATEGORY_LABELS,
   PREMIUM_PLANS,
   type AuthUser,
+  type NotableBadgeCategory,
+  type NotableBadgePlatform,
+  type NotableBadgeProofMethod,
   type PremiumPlanId,
 } from "@nocta/shared";
 import { Link } from "react-router-dom";
@@ -70,6 +79,14 @@ export function ProfileSettingsModal({
   const [documentPreview, setDocumentPreview] = useState<string | null>(null);
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
   const [verifyBusy, setVerifyBusy] = useState(false);
+  const [notableCategory, setNotableCategory] =
+    useState<Exclude<NotableBadgeCategory, "admin">>("influencer");
+  const [notablePlatform, setNotablePlatform] =
+    useState<NotableBadgePlatform>("instagram");
+  const [notableHandle, setNotableHandle] = useState("");
+  const [notableProofMethod, setNotableProofMethod] =
+    useState<NotableBadgeProofMethod>("dm");
+  const [notableBusy, setNotableBusy] = useState(false);
   const [teleportPin, setTeleportPin] = useState<MapCoords | null>(
     user.teleportCity
       ? { lat: user.teleportCity.lat, lng: user.teleportCity.lng }
@@ -84,6 +101,8 @@ export function ProfileSettingsModal({
   } | null>(user.teleportCity ?? null);
 
   const verificationStatus = user.identityVerification?.status ?? "none";
+  const notableStatus = user.notableBadge?.status ?? "none";
+  const rogueModeAvailable = Boolean(user.rogueModeAvailable);
   const mapCenter = useMemo(() => {
     if (teleportPin) return teleportPin;
     if (user.teleportCity) {
@@ -274,6 +293,66 @@ export function ProfileSettingsModal({
       );
     } finally {
       setVerifyBusy(false);
+    }
+  }
+
+  async function onSubmitNotableBadge(e: FormEvent) {
+    e.preventDefault();
+    if (notableHandle.trim().length < 2) {
+      toast.error("Ingresá tu handle de redes");
+      return;
+    }
+    setNotableBusy(true);
+    try {
+      const response = await api<{ user: AuthUser }>(
+        "/api/me/notable-badge/request",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            category: notableCategory,
+            platform: notablePlatform,
+            handle: notableHandle.trim(),
+            proofMethod: notableProofMethod,
+          }),
+        }
+      );
+      onUserUpdated(response.user);
+      toast.success("Solicitud creada. Usá el código para probar tu cuenta.");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "No se pudo solicitar"
+      );
+    } finally {
+      setNotableBusy(false);
+    }
+  }
+
+  async function regenerateNotableCode() {
+    setNotableBusy(true);
+    try {
+      const response = await api<{ user: AuthUser }>(
+        "/api/me/notable-badge/regenerate-code",
+        { method: "POST", body: JSON.stringify({}) }
+      );
+      onUserUpdated(response.user);
+      toast.success("Código regenerado");
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "No se pudo regenerar"
+      );
+    } finally {
+      setNotableBusy(false);
+    }
+  }
+
+  async function copyNotableCode() {
+    const code = user.notableBadge?.verificationCode;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success("Código copiado");
+    } catch {
+      toast.error("No se pudo copiar");
     }
   }
 
@@ -571,6 +650,178 @@ export function ProfileSettingsModal({
               )}
             </section>
 
+            <section
+              className="profile-settings-verification"
+              aria-labelledby="settings-notable-heading"
+            >
+              <h3 id="settings-notable-heading">Badge notable</h3>
+              <p className="profile-settings-verification-copy">
+                Independiente de la verificación de identidad. Pedí un badge
+                de Influencer, DJ, Artista u otra categoría pública con un
+                código único.
+              </p>
+
+              {notableStatus === "approved" ? (
+                <p className="profile-settings-verified mb-0">
+                  <i className="bi bi-award-fill" aria-hidden="true" />
+                  <span>
+                    Badge activo
+                    {user.notableBadge?.label
+                      ? `: ${user.notableBadge.label}`
+                      : ""}
+                  </span>
+                </p>
+              ) : notableStatus === "pending" ? (
+                <div className="d-grid gap-2">
+                  <p className="small text-secondary mb-0">
+                    Solicitud en revisión
+                    {user.notableBadge?.label
+                      ? ` · ${user.notableBadge.label}`
+                      : ""}
+                    .
+                  </p>
+                  {user.notableBadge?.verificationCode ? (
+                    <div className="profile-settings-notable-code">
+                      <code>{user.notableBadge.verificationCode}</code>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-light"
+                        onClick={() => void copyNotableCode()}
+                      >
+                        Copiar
+                      </button>
+                    </div>
+                  ) : null}
+                  {user.notableBadge?.codeExpiresAt ? (
+                    <p className="small text-secondary mb-0">
+                      Vigente hasta{" "}
+                      {new Date(
+                        user.notableBadge.codeExpiresAt
+                      ).toLocaleString("es-UY")}
+                      {user.notableBadge.codeExpired ? " · Vencido" : ""}
+                    </p>
+                  ) : null}
+                  <p className="small mb-0">
+                    Probá la titularidad mandando el código por DM desde tu
+                    cuenta oficial a la de Nocta, o dejándolo temporalmente en
+                    tu bio o historia hasta que lo aprobemos.
+                  </p>
+                  {user.notableBadge?.codeExpired ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary"
+                      disabled={notableBusy}
+                      onClick={() => void regenerateNotableCode()}
+                    >
+                      {notableBusy ? "Regenerando…" : "Regenerar código"}
+                    </button>
+                  ) : null}
+                </div>
+              ) : (
+                <form
+                  className="d-grid gap-2"
+                  onSubmit={onSubmitNotableBadge}
+                >
+                  {notableStatus === "rejected" &&
+                    user.notableBadge?.rejectionReason && (
+                      <p className="small text-danger mb-0">
+                        No aprobado: {user.notableBadge.rejectionReason}
+                      </p>
+                    )}
+                  {notableStatus === "revoked" &&
+                    user.notableBadge?.revokeReason && (
+                      <p className="small text-danger mb-0">
+                        Revocado: {user.notableBadge.revokeReason}
+                      </p>
+                    )}
+                  <label className="form-label small mb-0" htmlFor="notable-category">
+                    Categoría
+                  </label>
+                  <select
+                    id="notable-category"
+                    className="form-select bg-transparent border-secondary"
+                    value={notableCategory}
+                    disabled={notableBusy}
+                    onChange={(e) =>
+                      setNotableCategory(
+                        e.target.value as Exclude<NotableBadgeCategory, "admin">
+                      )
+                    }
+                  >
+                    {NOTABLE_BADGE_REQUESTABLE_CATEGORIES.map((category) => (
+                      <option key={category} value={category}>
+                        {NOTABLE_BADGE_CATEGORY_LABELS[category]}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="form-label small mb-0" htmlFor="notable-platform">
+                    Plataforma
+                  </label>
+                  <select
+                    id="notable-platform"
+                    className="form-select bg-transparent border-secondary"
+                    value={notablePlatform}
+                    disabled={notableBusy}
+                    onChange={(e) =>
+                      setNotablePlatform(e.target.value as NotableBadgePlatform)
+                    }
+                  >
+                    {NOTABLE_BADGE_PLATFORMS.map((platform) => (
+                      <option key={platform} value={platform}>
+                        {NOTABLE_BADGE_PLATFORM_LABELS[platform]}
+                      </option>
+                    ))}
+                  </select>
+                  <label className="form-label small mb-0" htmlFor="notable-handle">
+                    Handle
+                  </label>
+                  <input
+                    id="notable-handle"
+                    className="form-control bg-transparent border-secondary"
+                    value={notableHandle}
+                    disabled={notableBusy}
+                    onChange={(e) => setNotableHandle(e.target.value)}
+                    placeholder="@tuusuario"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                  />
+                  <label className="form-label small mb-0" htmlFor="notable-proof">
+                    Cómo vas a probar la cuenta
+                  </label>
+                  <select
+                    id="notable-proof"
+                    className="form-select bg-transparent border-secondary"
+                    value={notableProofMethod}
+                    disabled={notableBusy}
+                    onChange={(e) =>
+                      setNotableProofMethod(
+                        e.target.value as NotableBadgeProofMethod
+                      )
+                    }
+                  >
+                    {NOTABLE_BADGE_PROOF_METHODS.map((method) => (
+                      <option key={method} value={method}>
+                        {NOTABLE_BADGE_PROOF_METHOD_LABELS[method]}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="small text-secondary mb-0">
+                    Generamos un código tipo NOCTA-XXXXXX (48 h). Mandalo por
+                    DM a la cuenta oficial de Nocta o publicarlo en tu bio /
+                    historia hasta la aprobación.
+                  </p>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={notableBusy}
+                  >
+                    {notableBusy ? "Solicitando…" : "Solicitar badge"}
+                  </button>
+                </form>
+              )}
+            </section>
+
             <section className="profile-settings-privacy">
               <h3>Privacidad y seguridad</h3>
 
@@ -628,7 +879,7 @@ export function ProfileSettingsModal({
                   disabled={busyKey === "rogueMode"}
                   onChange={(event) => {
                     const next = event.target.checked;
-                    if (next && !user.premium) {
+                    if (next && !rogueModeAvailable) {
                       setPremiumInitialPlanId(null);
                       setPremiumModalOpen(true);
                       return;
@@ -643,15 +894,21 @@ export function ProfileSettingsModal({
                 >
                   <span className="profile-settings-switch-title">
                     Modo pícaro
-                    <i
-                      className="bi bi-gem profile-settings-premium-gem"
-                      aria-hidden="true"
-                      title="Premium"
-                    />
+                    {!rogueModeAvailable || user.premium ? (
+                      <i
+                        className="bi bi-gem profile-settings-premium-gem"
+                        aria-hidden="true"
+                        title="Premium"
+                      />
+                    ) : null}
                   </span>
                   <small className="d-block text-secondary">
                     Solo te ven en Discover las personas a las que les diste
                     like
+                    {user.notableBadge?.status === "approved" &&
+                    user.notableBadge.category === "influencer"
+                      ? " · Incluido con tu badge Influencer"
+                      : ""}
                   </small>
                 </label>
               </div>

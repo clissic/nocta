@@ -12,6 +12,13 @@ import {
   INTERESTS,
   LANGUAGES,
   LOOKING_FOR,
+  NOTABLE_BADGE_CATEGORIES,
+  NOTABLE_BADGE_CATEGORY_LABELS,
+  NOTABLE_BADGE_PLATFORM_LABELS,
+  NOTABLE_BADGE_PLATFORMS,
+  NOTABLE_BADGE_PROOF_METHOD_LABELS,
+  NOTABLE_BADGE_PROOF_METHODS,
+  notableBadgeSocialUrl,
   PETS,
   PREMIUM_PERIOD_MONTHS,
   PREMIUM_PLAN_IDS,
@@ -26,6 +33,9 @@ import {
   ZODIAC_SIGNS,
   getPremiumPlan,
   premiumPeriodLabel,
+  type NotableBadgeCategory,
+  type NotableBadgePlatform,
+  type NotableBadgeProofMethod,
 } from "@nocta/shared";
 import { requireAuth, requireAdmin, type AuthedRequest } from "../middleware/auth.js";
 import { User } from "../models/User.js";
@@ -50,6 +60,16 @@ import {
   sendIdentityVerificationRejectedEmail,
 } from "../mail/mailer.js";
 import { createNotification } from "../utils/notify.js";
+import {
+  applyNotableBadgeRevocation,
+  finalizeInfluencerWelcome,
+  getNotableBadge,
+  isNotableBadgeApproved,
+  isNotableBadgeCodeExpired,
+  normalizeNotableHandle,
+  snapshotApprovedProfile,
+  enforceNotableBadgeProfileIntegrity,
+} from "../utils/notableBadge.js";
 import {
   assertUploadsAreImages,
   collectUploadedFiles,
@@ -509,6 +529,16 @@ router.patch("/users/:id", async (req: AuthedRequest, res) => {
     }
     user.set("profile", next);
     user.markModified("profile");
+    if (enforceNotableBadgeProfileIntegrity(user)) {
+      await createNotification({
+        userId: user._id.toString(),
+        type: "notable_badge_revoked",
+        title: "Badge notable revocado",
+        body: "Se revocó el badge porque cambió el nombre o todas las fotos del perfil",
+        href: "/profile",
+        dedupeKey: `notable_badge_revoked:${user._id.toString()}:${Date.now()}`,
+      });
+    }
   }
 
   if (parsed.data.boostsRemaining !== undefined) {
@@ -2190,5 +2220,384 @@ router.post("/cities/:id/deactivate", async (req: AuthedRequest, res) => {
   await city.save();
   return res.json({ city: serializeAppCity(city) });
 });
+
+async function serializeAdminNotableBadge(user: InstanceType<typeof User>) {
+  const badge = getNotableBadge(user);
+  const status =
+    badge.status === "pending" ||
+    badge.status === "approved" ||
+    badge.status === "rejected" ||
+    badge.status === "revoked"
+      ? badge.status
+      : null;
+  if (!status) {
+    throw new Error("Badge notable sin estado admin");
+  }
+  const category =
+    typeof badge.category === "string" &&
+    badge.category in NOTABLE_BADGE_CATEGORY_LABELS
+      ? (badge.category as NotableBadgeCategory)
+      : undefined;
+  const platform =
+    typeof badge.platform === "string" &&
+    badge.platform in NOTABLE_BADGE_PLATFORM_LABELS
+      ? (badge.platform as NotableBadgePlatform)
+      : undefined;
+  const proofMethod =
+    typeof badge.proofMethod === "string" &&
+    badge.proofMethod in NOTABLE_BADGE_PROOF_METHOD_LABELS
+      ? (badge.proofMethod as NotableBadgeProofMethod)
+      : undefined;
+  const handle =
+    typeof badge.handle === "string" && badge.handle.trim()
+      ? normalizeNotableHandle(badge.handle)
+      : undefined;
+  const photoRef = user.profile?.photos?.[0];
+  return {
+    userId: user._id.toString(),
+    email: user.email,
+    name: user.profile?.name || "Sin nombre",
+    photo: photoRef ? await resolvePublicAssetUrl(photoRef) : undefined,
+    identityVerified:
+      (user.identityVerification as { status?: string } | null | undefined)
+        ?.status === "approved",
+    status,
+    category,
+    categoryLabel: category
+      ? NOTABLE_BADGE_CATEGORY_LABELS[category]
+      : undefined,
+    platform,
+    platformLabel: platform
+      ? NOTABLE_BADGE_PLATFORM_LABELS[platform]
+      : undefined,
+    handle,
+    proofMethod,
+    proofMethodLabel: proofMethod
+      ? NOTABLE_BADGE_PROOF_METHOD_LABELS[proofMethod]
+      : undefined,
+    verificationCode:
+      status === "pending" && badge.verificationCode
+        ? String(badge.verificationCode)
+        : undefined,
+    codeExpiresAt:
+      status === "pending" && badge.codeExpiresAt
+        ? badge.codeExpiresAt.toISOString()
+        : undefined,
+    codeExpired:
+      status === "pending" ? isNotableBadgeCodeExpired(badge) : undefined,
+    socialUrl:
+      platform && handle ? notableBadgeSocialUrl(platform, handle) : undefined,
+    submittedAt: badge.submittedAt
+      ? badge.submittedAt.toISOString()
+      : undefined,
+    reviewedAt: badge.reviewedAt ? badge.reviewedAt.toISOString() : undefined,
+    rejectionReason:
+      status === "rejected" && badge.rejectionReason
+        ? String(badge.rejectionReason)
+        : undefined,
+    revokeReason:
+      status === "revoked" && badge.revokeReason
+        ? String(badge.revokeReason)
+        : undefined,
+    influencerWelcomeGranted: Boolean(badge.influencerWelcomeGranted),
+  };
+}
+
+const notableBadgeListSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+  q: z.string().trim().max(100).optional(),
+  status: z
+    .enum(["pending", "approved", "rejected", "revoked", "all"])
+    .default("pending"),
+});
+
+router.get("/notable-badges", async (req: AuthedRequest, res) => {
+  const parsed = notableBadgeListSchema.safeParse(req.query);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Parámetros inválidos" });
+  }
+  const { page, limit, q, status } = parsed.data;
+  const filter: Record<string, unknown> =
+    status === "all"
+      ? {
+          "notableBadge.status": {
+            $in: ["pending", "approved", "rejected", "revoked"],
+          },
+        }
+      : { "notableBadge.status": status };
+
+  if (q) {
+    const escaped = escapeRegex(q);
+    filter.$or = [
+      { email: { $regex: escaped, $options: "i" } },
+      { "profile.name": { $regex: escaped, $options: "i" } },
+      { "notableBadge.handle": { $regex: escaped, $options: "i" } },
+      { "notableBadge.verificationCode": { $regex: escaped, $options: "i" } },
+    ];
+  }
+
+  const [total, users] = await Promise.all([
+    User.countDocuments(filter),
+    User.find(filter)
+      .sort({ "notableBadge.submittedAt": -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit),
+  ]);
+
+  return res.json({
+    badges: await Promise.all(
+      users.map((user) => serializeAdminNotableBadge(user))
+    ),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+});
+
+const grantNotableBadgeSchema = z.object({
+  userId: z.string().trim().min(1),
+  category: z.enum(NOTABLE_BADGE_CATEGORIES),
+  platform: z.enum(NOTABLE_BADGE_PLATFORMS).optional(),
+  handle: z.string().trim().min(2).max(80).optional(),
+});
+
+router.post("/notable-badges/grant", async (req: AuthedRequest, res) => {
+  const parsed = grantNotableBadgeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Datos inválidos" });
+  }
+  if (!isObjectId(parsed.data.userId)) {
+    return res.status(400).json({ error: "Id inválido" });
+  }
+
+  const user = await User.findById(parsed.data.userId);
+  if (!user) {
+    return res.status(404).json({ error: "Usuario no encontrado" });
+  }
+
+  const now = new Date();
+  const current = getNotableBadge(user);
+  const snapshot = snapshotApprovedProfile(user);
+  user.notableBadge = {
+    ...current,
+    status: "approved",
+    category: parsed.data.category,
+    platform: parsed.data.platform,
+    handle: parsed.data.handle
+      ? normalizeNotableHandle(parsed.data.handle)
+      : undefined,
+    proofMethod: undefined,
+    verificationCode: undefined,
+    codeExpiresAt: undefined,
+    codeGeneratedAt: undefined,
+    submittedAt: current.submittedAt ?? now,
+    reviewedAt: now,
+    reviewedById: req.user!._id,
+    rejectionReason: undefined,
+    revokeReason: undefined,
+    revokedAt: undefined,
+    influencerWelcomeGranted: Boolean(current.influencerWelcomeGranted),
+    approvedName: snapshot.approvedName,
+    approvedPhotos: snapshot.approvedPhotos,
+  } as typeof user.notableBadge;
+
+  if (parsed.data.category === "influencer") {
+    await finalizeInfluencerWelcome(user);
+  } else {
+    await user.save();
+  }
+
+  await createNotification({
+    userId: user._id.toString(),
+    type: "notable_badge_approved",
+    title: "Badge notable otorgado",
+    body: `Te otorgaron el badge de ${NOTABLE_BADGE_CATEGORY_LABELS[parsed.data.category]}.`,
+    href: "/profile",
+    dedupeKey: `notable_badge_approved:${user._id.toString()}`,
+  });
+
+  return res.json({
+    badge: await serializeAdminNotableBadge(user),
+    user: await serializeUser(user),
+  });
+});
+
+router.post(
+  "/notable-badges/:userId/approve",
+  async (req: AuthedRequest, res) => {
+    const userId = paramId(req.params.userId);
+    if (!isObjectId(userId)) {
+      return res.status(400).json({ error: "Id inválido" });
+    }
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+    const current = getNotableBadge(user);
+    if (current.status !== "pending") {
+      return res.status(409).json({
+        error: "No hay una solicitud pendiente para este usuario",
+      });
+    }
+    if (!current.category) {
+      return res.status(409).json({
+        error: "La solicitud no tiene categoría",
+      });
+    }
+
+    const now = new Date();
+    const snapshot = snapshotApprovedProfile(user);
+    const category = current.category as NotableBadgeCategory;
+    user.notableBadge = {
+      ...current,
+      status: "approved",
+      reviewedAt: now,
+      reviewedById: req.user!._id,
+      rejectionReason: undefined,
+      revokeReason: undefined,
+      revokedAt: undefined,
+      verificationCode: undefined,
+      codeExpiresAt: undefined,
+      codeGeneratedAt: undefined,
+      approvedName: snapshot.approvedName,
+      approvedPhotos: snapshot.approvedPhotos,
+    } as typeof user.notableBadge;
+
+    if (category === "influencer") {
+      await finalizeInfluencerWelcome(user);
+    } else {
+      await user.save();
+    }
+
+    await createNotification({
+      userId: user._id.toString(),
+      type: "notable_badge_approved",
+      title: "Badge notable aprobado",
+      body: `Tu badge de ${NOTABLE_BADGE_CATEGORY_LABELS[category]} fue aprobado.`,
+      href: "/profile",
+      dedupeKey: `notable_badge_approved:${user._id.toString()}`,
+    });
+
+    return res.json({
+      badge: await serializeAdminNotableBadge(user),
+      user: await serializeUser(user),
+    });
+  }
+);
+
+const rejectNotableBadgeSchema = z.object({
+  reason: z.string().trim().min(5).max(1000),
+});
+
+router.post(
+  "/notable-badges/:userId/reject",
+  async (req: AuthedRequest, res) => {
+    const userId = paramId(req.params.userId);
+    if (!isObjectId(userId)) {
+      return res.status(400).json({ error: "Id inválido" });
+    }
+    const parsed = rejectNotableBadgeSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: "Indicá el motivo del rechazo (mínimo 5 caracteres)",
+      });
+    }
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+    const current = getNotableBadge(user);
+    if (current.status !== "pending") {
+      return res.status(409).json({
+        error: "No hay una solicitud pendiente para este usuario",
+      });
+    }
+
+    const now = new Date();
+    user.notableBadge = {
+      ...current,
+      status: "rejected",
+      reviewedAt: now,
+      reviewedById: req.user!._id,
+      rejectionReason: parsed.data.reason,
+      verificationCode: undefined,
+      codeExpiresAt: undefined,
+      codeGeneratedAt: undefined,
+    } as typeof user.notableBadge;
+    await user.save();
+
+    await createNotification({
+      userId: user._id.toString(),
+      type: "notable_badge_rejected",
+      title: "Badge notable no aprobado",
+      body: parsed.data.reason,
+      href: "/profile",
+      data: { reason: parsed.data.reason },
+      dedupeKey: `notable_badge_rejected:${user._id.toString()}:${Date.now()}`,
+    });
+
+    return res.json({
+      badge: await serializeAdminNotableBadge(user),
+      user: await serializeUser(user),
+    });
+  }
+);
+
+const revokeNotableBadgeSchema = z.object({
+  reason: z.string().trim().min(5).max(1000).optional(),
+});
+
+router.post(
+  "/notable-badges/:userId/revoke",
+  async (req: AuthedRequest, res) => {
+    const userId = paramId(req.params.userId);
+    if (!isObjectId(userId)) {
+      return res.status(400).json({ error: "Id inválido" });
+    }
+    const parsed = revokeNotableBadgeSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Datos inválidos" });
+    }
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ error: "Usuario no encontrado" });
+    }
+    if (!isNotableBadgeApproved(user)) {
+      return res.status(409).json({
+        error: "Este usuario no tiene un badge notable activo",
+      });
+    }
+
+    const reason =
+      parsed.data.reason?.trim() ||
+      "Un administrador revocó tu badge notable";
+    applyNotableBadgeRevocation(user, reason);
+    const badge = getNotableBadge(user);
+    user.notableBadge = {
+      ...badge,
+      reviewedById: req.user!._id,
+    } as typeof user.notableBadge;
+    await user.save();
+
+    await createNotification({
+      userId: user._id.toString(),
+      type: "notable_badge_revoked",
+      title: "Badge notable revocado",
+      body: reason,
+      href: "/profile",
+      data: { reason },
+      dedupeKey: `notable_badge_revoked:${user._id.toString()}:${Date.now()}`,
+    });
+
+    return res.json({
+      badge: await serializeAdminNotableBadge(user),
+      user: await serializeUser(user),
+    });
+  }
+);
 
 export default router;

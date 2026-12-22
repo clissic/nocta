@@ -773,6 +773,101 @@ export const IDENTITY_VERIFICATION_FILE_EXTENSIONS = [
   ".webp",
 ] as const;
 
+export const NOTABLE_BADGE_CATEGORIES = [
+  "influencer",
+  "dj",
+  "admin",
+  "artist",
+  "athlete",
+  "media",
+  "public_figure",
+] as const;
+
+export const NOTABLE_BADGE_REQUESTABLE_CATEGORIES = [
+  "influencer",
+  "dj",
+  "artist",
+  "athlete",
+  "media",
+  "public_figure",
+] as const;
+
+export const NOTABLE_BADGE_CATEGORY_LABELS: Record<
+  (typeof NOTABLE_BADGE_CATEGORIES)[number],
+  string
+> = {
+  influencer: "Influencer",
+  dj: "DJ",
+  admin: "Administrador",
+  artist: "Artista",
+  athlete: "Deportista",
+  media: "Medio",
+  public_figure: "Figura pública",
+};
+
+export const NOTABLE_BADGE_STATUSES = [
+  "none",
+  "pending",
+  "approved",
+  "rejected",
+  "revoked",
+] as const;
+
+export const NOTABLE_BADGE_STATUS_LABELS: Record<
+  (typeof NOTABLE_BADGE_STATUSES)[number],
+  string
+> = {
+  none: "Sin solicitud",
+  pending: "Pendiente",
+  approved: "Aprobado",
+  rejected: "Rechazado",
+  revoked: "Revocado",
+};
+
+export const NOTABLE_BADGE_PLATFORMS = ["instagram", "tiktok", "x"] as const;
+
+export const NOTABLE_BADGE_PLATFORM_LABELS: Record<
+  (typeof NOTABLE_BADGE_PLATFORMS)[number],
+  string
+> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  x: "X",
+};
+
+export const NOTABLE_BADGE_PROOF_METHODS = ["dm", "bio"] as const;
+
+export const NOTABLE_BADGE_PROOF_METHOD_LABELS: Record<
+  (typeof NOTABLE_BADGE_PROOF_METHODS)[number],
+  string
+> = {
+  dm: "DM a la cuenta oficial",
+  bio: "Bio o historia",
+};
+
+export const NOTABLE_BADGE_CODE_TTL_HOURS = 48;
+export const NOTABLE_BADGE_CODE_PREFIX = "NOCTA-";
+export const NOTABLE_BADGE_INFLUENCER_WELCOME_PLAN_ID = "nocta_2am" as const;
+export const NOTABLE_BADGE_INFLUENCER_WELCOME_MONTHS = 2;
+
+export function notableBadgeSocialUrl(
+  platform: (typeof NOTABLE_BADGE_PLATFORMS)[number],
+  handle: string
+): string {
+  const clean = handle.trim().replace(/^@+/, "");
+  if (platform === "instagram") {
+    return `https://instagram.com/${encodeURIComponent(clean)}`;
+  }
+  if (platform === "tiktok") {
+    return `https://www.tiktok.com/@${encodeURIComponent(clean)}`;
+  }
+  if (platform === "x") {
+    return `https://x.com/${encodeURIComponent(clean)}`;
+  }
+  const _exhaustive: never = platform;
+  return _exhaustive;
+}
+
 /** Estado de una promo comprada (QR). */
 export const PROMO_PURCHASE_STATUSES = [
   "valid",
@@ -885,6 +980,9 @@ export const NOTIFICATION_TYPES = [
   "followed_presence",
   "identity_verification_approved",
   "identity_verification_rejected",
+  "notable_badge_approved",
+  "notable_badge_rejected",
+  "notable_badge_revoked",
 ] as const;
 
 export const NOTIFICATION_TYPE_LABELS: Record<
@@ -910,6 +1008,9 @@ export const NOTIFICATION_TYPE_LABELS: Record<
   followed_presence: "Alguien que seguís se publicó",
   identity_verification_approved: "Verificación aprobada",
   identity_verification_rejected: "Verificación rechazada",
+  notable_badge_approved: "Badge notable aprobado",
+  notable_badge_rejected: "Badge notable rechazado",
+  notable_badge_revoked: "Badge notable revocado",
 };
 
 /** Días que vive una notificación después de marcarse como leída. */

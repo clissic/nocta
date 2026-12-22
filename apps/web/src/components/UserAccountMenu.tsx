@@ -11,6 +11,7 @@ import { DeleteAccountModal } from "./DeleteAccountModal";
 import { ProfileSettingsModal } from "./ProfileSettingsModal";
 import { useToast } from "./ToastProvider";
 import { OptimizedImage } from "./OptimizedImage";
+import { NotableBadgeMark } from "./NotableBadgeMark";
 
 type Props = {
   user: AuthUser;
@@ -220,6 +221,16 @@ export function UserAccountMenu({
                     />
                     <span className="visually-hidden">Verificado</span>
                   </span>
+                ) : null}
+                {user.notableBadge?.status === "approved" &&
+                user.notableBadge.category &&
+                user.notableBadge.label ? (
+                  <NotableBadgeMark
+                    badge={{
+                      category: user.notableBadge.category,
+                      label: user.notableBadge.label,
+                    }}
+                  />
                 ) : null}
               </p>
               <p className="account-drawer-plan mb-0">
